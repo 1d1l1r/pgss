@@ -30,6 +30,11 @@
 #rp-file-list td:nth-child(2)::before{content:'Префикс групп (необязательно)'}#rp-file-list td:nth-child(2){grid-column:1/-1}
 #rp-file-list td:nth-child(3)::before{content:none}
 #rp-preview td{font-size:12px}
+.gk-import-list{max-height:300px;overflow:auto}.gk-source-files{overflow-wrap:anywhere}.gk-source-files details{padding:8px;border:1px solid var(--line);border-radius:8px}
+.gk-digest{font:10px/1.4 monospace;word-break:break-all}.gk-source{padding:10px;background:#edf5f2;border-radius:8px}
+.gk-source-files a{font-size:12px}.gk-library,.gk-passport{border-top:1px solid var(--line);padding-top:14px}
+.access-table{min-width:1050px}.access-table input:not([type=checkbox]){width:145px}.access-table select{min-width:145px}.access-table td{vertical-align:top;padding:10px 8px}.access-table input[type=checkbox]{width:22px;min-width:22px;min-height:22px;height:22px;margin:8px 0;accent-color:var(--accent)}.access-table td:nth-child(3),.access-table td:nth-child(4){text-align:center}.access-table small{font-size:11px;color:var(--muted)}
+#admin-new-form .check{align-self:center}#admin-panel summary{cursor:pointer;font-weight:700;color:var(--accent)}
 .cm-notes,.cm-errors{white-space:pre-wrap;overflow-wrap:anywhere}.cm-errors{color:var(--danger);font:12px/1.5 inherit;max-height:240px;overflow:auto}
 #cm-preview td{font-size:12px}.cm-layout pre:empty{display:none}
 @media(max-width:1050px){.cm-layout{grid-template-columns:1fr}.cm-layout>aside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.cm-layout>aside>.card:first-child{grid-column:1/-1}}

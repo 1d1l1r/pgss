@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import re
 from pathlib import Path
+from uuid import UUID
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -35,6 +36,7 @@ class ProjectInput(BaseModel):
     input_text: str = Field(default="", max_length=2_000_000)
     source_notes: list[str] = Field(default_factory=list, max_length=200)
     revision: int = Field(default=0, ge=0)
+    source_import_id: UUID | None = None
 
 
 def clean_name(value):

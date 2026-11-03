@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PGSS — импорт и обработка спектров</title>
   <link rel="stylesheet" href="/app.css">
-  <link rel="stylesheet" href="/chartmap.css?v=20261102-5">
+  <link rel="stylesheet" href="/chartmap.css?v=20261103-1">
 </head>
 <body>
   <header>
@@ -37,8 +37,11 @@
       <button type="button" data-workspace="spectra" aria-pressed="true">ПГСС (Спектры)</button>
       <button type="button" data-workspace="chartmap" aria-pressed="false">ГК (Скважины)</button>
       <button type="button" data-workspace="roseplot" aria-pressed="false">ГК (По углам)</button>
+      <button type="button" data-workspace="admin" aria-pressed="false" class="hidden">Пользователи и доступ</button>
     </nav>
+    <section id="access-empty" class="card hidden"><h2>Нет доступных разделов</h2><p>Обратитесь к администратору за назначением доступа.</p><button id="refresh-access" type="button">Обновить доступ</button></section>
     <section id="import-panel" class="hidden">
+      <div id="spectra-import-controls">
       <div class="card">
         <div class="step-title"><span>1</span><div><h2>Паспорт импорта</h2><p>Эти данные считаются достоверными. Имя файла останется только для аудита.</p></div></div>
         <div class="grid three">
@@ -80,6 +83,7 @@
         </div>
       </div>
 
+      </div>
       <div id="analysis-card" class="card">
         <div class="step-title"><span>4</span><div><h2>Обработка</h2><p>Каждый запуск создаёт новую версию результатов. Исходные измерения и предыдущие расчёты не изменяются.</p></div></div>
         <div class="grid analysis-browser">
@@ -286,6 +290,7 @@
             <button id="cm-upload" type="button">Добавить Excel-файлы</button>
             <p id="cm-load-progress" class="muted" aria-live="polite"></p>
             <div class="table-wrap"><table class="cm-file-table"><thead><tr><th>Файл</th><th>Объект</th><th>Скважина</th><th></th></tr></thead><tbody id="cm-file-list"></tbody></table></div>
+            <div id="cm-import-store"></div>
             <details><summary>Вставить данные вручную</summary>
               <label>Формат<select id="cm-source-mode"><option value="named">Объект_Скважина_Глубина Значение</option><option value="column">Значения одной скважины</option><option value="table">Таблица из четырёх столбцов</option></select></label>
               <p id="cm-input-help" class="muted"></p>
@@ -348,7 +353,7 @@
       <div class="cm-layout"><aside>
         <div class="card"><h3>Данные</h3><p class="muted">Несколько XLS/XLSX со столбцами CPS. Угол берётся из имени «1267_2_10 см_45 гр» или из отдельного столбца «Угол».</p>
           <button id="rp-upload" type="button">Добавить Excel-файлы</button><input id="rp-files" type="file" multiple accept=".xls,.xlsx" hidden><p id="rp-load-progress" class="muted" role="status"></p>
-          <div class="table-wrap"><table class="cm-file-table"><tbody id="rp-file-list"></tbody></table></div>
+          <div class="table-wrap"><table class="cm-file-table"><tbody id="rp-file-list"></tbody></table></div><div id="rp-import-store"></div>
           <details><summary>Вставить данные вручную</summary><p class="muted">Три столбца через табуляцию или «;»: группа, угол, CPS. Либо строка «1267_2_10 см_45 гр 12,5». Вставка заменяет данные проекта.</p><label>Измерения<textarea id="rp-text" rows="7" placeholder="Группа;Угол;CPS&#10;1267_2_10 см;0;12,5&#10;1267_2_10 см;45;18"></textarea></label><button id="rp-parse" type="button" class="secondary">Заменить данные вставкой</button></details>
           <details><summary>Сохранённые проекты</summary><div id="rp-projects"></div><div class="cm-actions"><button id="rp-project-prev" type="button" class="secondary">←</button><span id="rp-project-page" class="muted"></span><button id="rp-project-next" type="button" class="secondary">→</button><button id="rp-refresh-projects" type="button" class="secondary">Обновить</button></div></details>
           <details><summary>Проект в файле</summary><div class="cm-actions"><button id="rp-json" type="button" class="secondary">Скачать JSON</button></div><label>Открыть проект JSON<input id="rp-json-file" type="file" accept=".json,application/json"></label></details>
@@ -370,15 +375,25 @@
         <div id="rp-status" class="status" role="status" aria-live="polite"></div><details class="card"><summary>Исходные данные и замечания</summary><p id="rp-preview-note" class="muted"></p><pre id="rp-notes" class="cm-notes muted"></pre><pre id="rp-errors" class="cm-errors"></pre><div class="table-wrap"><table><thead><tr><th>Группа</th><th>Угол, °</th><th>Показатели</th><th>Источник</th></tr></thead><tbody id="rp-preview"></tbody></table></div></details>
       </div></div>
     </section>
+    <section id="admin-panel" class="hidden">
+      <div class="card"><div class="cm-heading"><div><span class="eyebrow">Администрирование</span><h2>Пользователи и доступ</h2></div><button id="admin-refresh" type="button" class="secondary">Обновить</button></div><p class="muted">Для каждого раздела можно скрыть доступ, разрешить чтение или управление. Новые пользователи получают чтение всех разделов. Администратор имеет полный доступ. Изменения записываются в историю.</p></div>
+      <details class="card"><summary>Добавить пользователя до первого входа</summary><form id="admin-new-form"><div class="grid three"><label>Почта / имя ящика<input id="admin-new-email" maxlength="254" placeholder="name или name@nnc.kz" required></label><label>Имя пользователя<input id="admin-new-name" maxlength="254"></label><label class="check"><input id="admin-new-admin" type="checkbox"> Администратор всей системы</label>
+        <label>ПГСС (Спектры)<select id="admin-new-spectra"><option value="none">Скрыт</option><option value="read" selected>Только чтение</option><option value="manage">Управление</option></select></label><label>ГК (Скважины)<select id="admin-new-chartmap"><option value="none">Скрыт</option><option value="read" selected>Только чтение</option><option value="manage">Управление</option></select></label><label>ГК (По углам)<select id="admin-new-roseplot"><option value="none">Скрыт</option><option value="read" selected>Только чтение</option><option value="manage">Управление</option></select></label></div><div class="cm-actions"><button id="admin-create" type="submit">Создать учётную запись</button></div></form></details>
+      <div class="card"><div class="cm-actions"><label>Поиск по почте<input id="admin-search" maxlength="254"></label><button id="admin-find" type="button" class="secondary">Найти</button><label>На странице<select id="admin-size"><option>10</option><option>25</option><option>50</option><option>100</option></select></label></div><p class="muted">У прежних ролей сохраняются текущие действия до изменения прав. Сохранение строки задаёт новый доступ по трём разделам; «Управление» разрешает все действия этого раздела.</p><div class="table-wrap"><table class="access-table"><thead><tr><th>Почта / последний вход</th><th>Имя</th><th>Активен</th><th>Админ</th><th>ПГСС</th><th>Скважины</th><th>По углам</th><th></th></tr></thead><tbody id="admin-rows"></tbody></table></div><div class="cm-actions"><button id="admin-prev" class="secondary" type="button">←</button><span id="admin-page-label" class="muted"></span><button id="admin-next" class="secondary" type="button">→</button></div></div>
+      <div id="admin-status" class="status" role="status" aria-live="polite"></div>
+      <details class="card"><summary>История изменений доступа</summary><div class="table-wrap"><table><thead><tr><th>Время / кто изменил</th><th>Пользователь</th><th>До</th><th>После</th></tr></thead><tbody id="admin-history-rows"></tbody></table></div><div class="cm-actions"><button id="admin-history-prev" class="secondary" type="button">←</button><span id="admin-history-label" class="muted"></span><button id="admin-history-next" class="secondary" type="button">→</button></div></details>
+    </section>
   </main>
   <script src="/vendor/plotly-3.3.0.min.js" defer></script>
-  <script src="/app.js" defer></script>
+  <script src="/app.js?v=20261103-1" defer></script>
   <script src="/map-legends.js" defer></script>
   <script src="/sector-map.js" defer></script>
-  <script src="/chartmap-core.js?v=20261102-5" defer></script>
-  <script src="/chartmap.js?v=20261102-5" defer></script>
-  <script src="/roseplot-core.js?v=20261102-2" defer></script>
-  <script src="/roseplot.js?v=20261102-2" defer></script>
-  <script src="/workspace-tabs.js?v=20261102-5" defer></script>
+  <script src="/gk-imports.js?v=20261103-1" defer></script>
+  <script src="/chartmap-core.js?v=20261103-1" defer></script>
+  <script src="/chartmap.js?v=20261103-1" defer></script>
+  <script src="/roseplot-core.js?v=20261103-1" defer></script>
+  <script src="/roseplot.js?v=20261103-1" defer></script>
+  <script src="/admin-users.js?v=20261103-1" defer></script>
+  <script src="/workspace-tabs.js?v=20261103-1" defer></script>
 </body>
 </html>

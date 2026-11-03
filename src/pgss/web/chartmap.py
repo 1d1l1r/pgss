@@ -48,6 +48,7 @@ class ProjectInput(BaseModel):
     input_text: str = Field(default="", max_length=2_000_000)
     source_notes: list[str] = Field(default_factory=list, max_length=200)
     revision: int = Field(default=0, ge=0)
+    source_import_id: UUID | None = None
 
 
 def number(value) -> float:
@@ -291,6 +292,12 @@ def save_project(
     db: Session, body, actor: str, project_id: UUID | None = None, *, model=ChartMapProject
 ):
     validate_rows(body.rows)
+    from pgss.web.gk_imports import validate_project_source
+    from pgss.web.models import RosePlotProject
+
+    validate_project_source(
+        db, body.source_import_id, "roseplot" if model is RosePlotProject else "chartmap", body.rows
+    )
     if not body.title.strip():
         raise HTTPException(422, "Укажите название проекта.")
     try:
@@ -308,7 +315,7 @@ def save_project(
         raise HTTPException(404, "Проект не найден.")
     if body.revision != (item.revision if item else 0):
         raise HTTPException(409, "Проект уже изменён. Откройте свежую версию или сохраните копию.")
-    document = body.model_dump(exclude={"title", "revision"})
+    document = body.model_dump(mode="json", exclude={"title", "revision"})
     if item:
         item.title, item.document, item.revision = body.title.strip(), document, item.revision + 1
         item.updated_by, item.updated_at = actor, utcnow()

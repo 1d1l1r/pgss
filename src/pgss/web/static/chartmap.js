@@ -3,19 +3,27 @@
   let rows=[], files=[], notes=[], projectId=null, revision=0, page=1, total=0, initialized=false;
   let activeRequest=0, dirty=false, plotGeneration=0, ready=false, inputDirty=false, saving=false, change=0;
   const plot=el('cm-plot'), catalog=[];
+  const canManage=()=>!!state.capabilities?.chartmap?.manage;
   let scaleRevision=0, scaleSaving=false;
   const msg=(text,error=false)=>{el('cm-status').textContent=text;el('cm-status').className=`status${error?' error':''}`;};
   const defaultLevels=[0,5,7,9,20,30,50,70,100,150].map((value,i)=>({value,color:['#99cc99','#e5ffd5','#f7f0a8','#ff9966','#cc9933','#996633','#6e3a0a','#800000','#a80000','#e60000'][i],opacity:1}));
   function download(content,name,type){const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   function markDirty(){change++;dirty=true;el('cm-project-state').textContent=projectId?'Есть несохранённые изменения':'Новый проект';}
+  function syncDataControls(){
+    const locked=!canManage()||!!gkStore.sourceId||gkStore.saving;
+    for(const id of ['upload','files','parse','text','source-mode','site','well','start','step'])el('cm-'+id).disabled=locked;
+    for(const input of el('cm-file-list').querySelectorAll('input,button'))input.disabled=locked;
+    el('cm-json-file').disabled=!canManage();
+    el('cm-save').disabled=saving||!canManage();el('cm-save-copy').disabled=saving||!canManage();
+  }
   function readLevels(){return Array.from(el('cm-levels').querySelectorAll('tr')).map(tr=>{
     const v=tr.querySelector('.cm-value'),a=tr.querySelector('.cm-alpha');
     if(!v.value.trim()||!a.value.trim())throw Error('Заполните все границы и непрозрачности шкалы.');
     return {value:Number(v.value),color:tr.querySelector('.cm-color').value,opacity:Number(a.value)/100};});}
   function showLevels(levels){el('cm-levels').innerHTML=levels.map(v=>`<tr><td><input class="cm-value" aria-label="Граница" type="number" step="any" value="${v.value}"></td><td><input class="cm-color" aria-label="Цвет" type="color" value="${v.color}"></td><td><input class="cm-alpha" aria-label="Непрозрачность" type="number" step="any" min="0" max="100" value="${v.opacity*100}"></td><td><button type="button" class="secondary cm-level-remove">Удалить</button></td></tr>`).join('');}
   function scaleButtons(){
-    el('cm-scale-save-new').disabled=scaleSaving||!state.canExport;
-    el('cm-scale-update').disabled=scaleSaving||!state.canExport||!catalog.find(p=>p.id===el('cm-preset').value)?.editable;
+    el('cm-scale-save-new').disabled=scaleSaving||!canManage();
+    el('cm-scale-update').disabled=scaleSaving||!canManage()||!catalog.find(p=>p.id===el('cm-preset').value)?.editable;
     el('cm-scale-refresh').disabled=scaleSaving;
   }
   function showCatalog(data,mapPresets,current){
@@ -61,8 +69,9 @@
   }
   function refreshFiles(){el('cm-file-list').innerHTML=files.map((file,i)=>`<tr><td>${escapeHtml(file.name)}<br><small>${file.rows.length} строк</small></td><td><input data-file="${i}" data-field="site" value="${escapeHtml(file.site)}" aria-label="Объект файла"></td><td><input data-file="${i}" data-field="well" value="${escapeHtml(file.well)}" aria-label="Скважина файла"></td><td><button type="button" class="secondary" data-remove-file="${i}">Исключить</button></td></tr>`).join('');}
   function filesFromRows(){const groups=new Map();for(const item of rows){const key=JSON.stringify([item.source,item.site,item.well]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}return Array.from(groups.values(),group=>({name:group[0].source,site:group[0].site,well:group[0].well,rows:group,notes}));}
-  function useFiles(){rows=files.flatMap(file=>file.rows.map(row=>({...row,site:file.site,well:file.well})));notes=files.flatMap(file=>file.notes);markDirty();refreshData();}
+  function useFiles(){rows=files.flatMap(file=>file.rows.map(row=>({...row,site:file.site,well:file.well})));notes=files.flatMap(file=>file.notes);markDirty();refreshData();gkStore.localChanged();}
   async function uploadFiles(list){
+    if(gkStore.sourceId)throw Error('Исходные данные уже сохранены. Создайте новый проект для нового импорта.');
     if(list.length>100)throw Error('Выберите не более 100 файлов за раз.');
     if(rows.length&&!files.length){
       files=filesFromRows();
@@ -79,35 +88,37 @@
           if(token!==activeRequest)return;
           if(loaded.reduce((sum,x)=>sum+x.rows.length,rows.length)+result.rows.length>10000)throw Error('Лимит проекта 10000 измерений.');
           const name=file.name.replace(/\.[^.]+$/,''), split=name.lastIndexOf('_');
-          loaded.push({name:file.name,rows:result.rows,notes:[...result.notes,...result.errors.slice(0,30).map(e=>`${e.source}:${e.line}: ${e.message}`)],site:split<0?'':name.slice(0,split),well:split<0?name:name.slice(split+1)});
+          loaded.push({raw:file,name:file.name,rows:result.rows,notes:[...result.notes,...result.errors.slice(0,30).map(e=>`${e.source}:${e.line}: ${e.message}`)],site:split<0?'':name.slice(0,split),well:split<0?name:name.slice(split+1)});
           errors.push(...result.errors.map(e=>`${e.source}:${e.line}: ${e.message}`));
-        }catch(error){errors.push(`${file.name}: ${error.message}`);}
+        }catch(error){const warning=`${file.name}: ${error.message}`;errors.push(warning);loaded.push({raw:file,name:file.name,rows:[],notes:[warning],site:'',well:file.name.replace(/\.[^.]+$/,'')||file.name});}
       }
       files.push(...loaded);useFiles();refreshFiles();inputDirty=false;el('cm-text').value='';
       el('cm-errors').textContent=errors.join('\n');
       msg(`Добавлено файлов: ${loaded.length}. Замечаний: ${errors.length}. Проверьте объект, скважины и показатель.`,!!errors.length);
       el('cm-load-progress').textContent=`Добавлено: ${loaded.length}/${list.length}. Замечаний: ${errors.length}.`;
       if(loaded.length)await draw();
-    }finally{el('cm-upload').disabled=false;el('cm-files').value='';}
+    }finally{syncDataControls();el('cm-files').value='';}
   }
   async function parse(){
+    if(gkStore.sourceId)throw Error('Нельзя изменять сохранённый импорт. Создайте новый проект.');
     const text=el('cm-text').value;const result=await api('/api/chartmap/parse',{method:'POST',body:JSON.stringify({
       text,mode:el('cm-source-mode').value,site:el('cm-site').value,well:el('cm-well').value,start:Number(el('cm-start').value),step:Number(el('cm-step').value)
     })});
     if(!result.rows.length)throw Error(result.errors[0]?.message||'Нет измерений.');
     files=[];rows=result.rows;notes=[...result.notes,...result.errors.slice(0,100).map(e=>`Строка ${e.line}: ${e.message}`)];inputDirty=false;refreshFiles();refreshData();markDirty();
     el('cm-errors').textContent=result.errors.map(e=>`Строка ${e.line}: ${e.message}`).join('\n');
-    msg(`Прочитано: ${rows.length}. Исключено строк: ${result.errors.length}.`,!!result.errors.length);await draw();
+    gkStore.localChanged();msg(`Прочитано: ${rows.length}. Исключено строк: ${result.errors.length}.`,!!result.errors.length);await draw();
   }
-  function body(){if(inputDirty)throw Error('Вставка изменена. Сначала примените её кнопкой «Заменить данные вставкой».');core.validateRows(rows);const config=settings();return {title:el('cm-project-title').value.trim(),rows,settings:config,input_text:el('cm-text').value,source_notes:notes.slice(0,200),revision};}
+  function body(){if(inputDirty)throw Error('Вставка изменена. Сначала примените её кнопкой «Заменить данные вставкой».');core.validateRows(rows);const config=settings();return {title:el('cm-project-title').value.trim(),rows,settings:config,input_text:el('cm-text').value,source_notes:notes.slice(0,200),revision,source_import_id:gkStore.sourceId};}
   async function save(copy){
     if(saving)return;
+    gkStore.assertProjectSave();
     const data=body();if(!data.title)throw Error('Укажите название проекта.');
     if(copy)data.revision=0;
     const savedChange=change;saving=true;el('cm-save').disabled=true;el('cm-save-copy').disabled=true;
     try{const result=await api('/api/chartmap/projects'+(!copy&&projectId?'/'+projectId:''),{method:!copy&&projectId?'PUT':'POST',body:JSON.stringify(data)});
       projectId=result.id;revision=result.revision;dirty=change!==savedChange;el('cm-project-state').textContent=dirty?'Есть несохранённые изменения':`Сохранено · версия ${revision}`;await projects();msg('Проект сохранён в БД.');
-    }finally{saving=false;el('cm-save').disabled=!state.canExport;el('cm-save-copy').disabled=!state.canExport;}
+    }finally{saving=false;el('cm-save').disabled=!canManage();el('cm-save-copy').disabled=!canManage();}
   }
   async function projects(){
     const data=await api(`/api/chartmap/projects?page=${page}&size=20`);total=data.total;
@@ -124,7 +135,7 @@
     el('cm-render-mode').value=display.mode;el('cm-interpolate').checked=display.interpolate;
     el('cm-scale-name').value=catalog.find(p=>p.id===el('cm-preset').value&&p.editable)?.name||'';
     showLevels(config.levels||defaultLevels);el('cm-text').value=data.input_text||'';refreshFiles();refreshData(config);
-    el('cm-errors').textContent='';toggleInputs();
+    el('cm-errors').textContent='';gkStore.setSource(data.source_import_id);toggleInputs();
   }
   async function openProject(id){
     if(dirty&&!confirm('Открыть проект и заменить несохранённые данные?'))return;
@@ -141,6 +152,7 @@
     el('cm-borders').disabled=smooth;
     el('cm-divisions-value').textContent=el('cm-divisions').value;
     scaleButtons();
+    syncDataControls();
     const help={named:'Объект_Скважина_Глубина Значение. Например: 1267_1B_5 58,97. Объект может содержать подчёркивания.',column:'Один показатель на строку. Глубины задаются стартом и шагом. Ошибочная строка занимает своё место по глубине.',table:'Четыре столбца: Объект, Скважина, Глубина, Значение. Можно вставить из Excel (табуляция) или CSV с точкой с запятой.'};
     el('cm-input-help').textContent=help[el('cm-source-mode').value];
   }
@@ -210,15 +222,21 @@
   el('cm-projects').addEventListener('click',event=>{const button=event.target.closest('[data-project]');if(button)run(()=>openProject(button.dataset.project))();});
   el('cm-project-prev').addEventListener('click',run(async()=>{if(page>1){page--;await projects();}}));
   el('cm-project-next').addEventListener('click',run(async()=>{if(page*20<total){page++;await projects();}}));
-  el('cm-new').addEventListener('click',()=>{if(dirty&&!confirm('Очистить несохранённый проект?'))return;activeRequest++;rows=[];files=[];notes=[];projectId=null;revision=0;dirty=false;inputDirty=false;plotGeneration++;ready=false;el('cm-text').value='';el('cm-errors').textContent='';el('cm-project-title').value='';refreshFiles();refreshData();Plotly.purge(plot);el('cm-project-state').textContent='Новый проект';msg('Создан пустой проект.');});
+  el('cm-new').addEventListener('click',()=>{if(dirty&&!confirm('Очистить несохранённый проект?'))return;gkStore.detach();activeRequest++;rows=[];files=[];notes=[];projectId=null;revision=0;dirty=false;inputDirty=false;plotGeneration++;ready=false;el('cm-text').value='';el('cm-errors').textContent='';el('cm-project-title').value='';refreshFiles();refreshData();Plotly.purge(plot);el('cm-project-state').textContent='Новый проект';msg('Создан пустой проект.');});
   el('cm-json').addEventListener('click',run(()=>download(JSON.stringify({format:'PGSS-ChartMap-1',...body()},null,2),'PGSS_ChartMap.json','application/json')));
-  el('cm-json-file').addEventListener('change',run(async()=>{const file=el('cm-json-file').files[0];if(!file)return;if(file.size>5*1024*1024)throw Error('Проект больше 5 МБ.');const data=JSON.parse(await file.text());if(data.format!=='PGSS-ChartMap-1')throw Error('Это не проект PGSS ChartMap.');if(dirty&&!confirm('Заменить несохранённые данные проектом из файла?'))return;applyDocument(data);projectId=null;revision=0;el('cm-project-title').value=data.title||'';markDirty();plotGeneration++;await draw();}));
+  el('cm-json-file').addEventListener('change',run(async()=>{const file=el('cm-json-file').files[0];if(!file)return;if(file.size>5*1024*1024)throw Error('Проект больше 5 МБ.');const data=JSON.parse(await file.text());if(data.format!=='PGSS-ChartMap-1')throw Error('Это не проект PGSS ChartMap.');if(dirty&&!confirm('Заменить несохранённые данные проектом из файла?'))return;applyDocument({...data,source_import_id:null});projectId=null;revision=0;el('cm-project-title').value=data.title||'';markDirty();plotGeneration++;await draw();}));
   el('cm-csv').addEventListener('click',run(()=>{if(!rows.length)throw Error('Сначала загрузите данные.');const metric=el('cm-metric').value;const cell=v=>typeof v==='number'?String(v):`"${String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`;const data=[['Объект','Скважина','Глубина_см',metric,'Источник','Строка'],...rows.filter(r=>selected().includes(core.wellKey(r))).map(r=>[r.site,r.well,r.depth,r.values[metric],r.source,r.line])];download('\ufeff'+data.map(r=>r.map(cell).join(';')).join('\r\n'),'PGSS_ChartMap_data.csv','text/csv;charset=utf-8');}));
   for(const format of ['png','svg'])el('cm-'+format).addEventListener('click',run(async()=>{if(!ready)throw Error('Сначала постройте график.');await Plotly.downloadImage(plot,{format,filename:'PGSS_ChartMap',scale:3});}));
   el('cm-reset').addEventListener('click',run(async()=>{plotGeneration++;await draw();}));
   el('cm-fullscreen').addEventListener('click',run(async()=>{const panel=el('cm-chart-card');if(document.fullscreenElement===panel)await document.exitFullscreen();else await panel.requestFullscreen();}));
   document.addEventListener('fullscreenchange',()=>{el('cm-fullscreen').textContent=document.fullscreenElement===el('cm-chart-card')?'Свернуть':'На весь экран';if(ready)Plotly.Plots.resize(plot);});
   if('ResizeObserver'in window)new ResizeObserver(()=>{if(ready&&!el('chartmap-panel').classList.contains('hidden'))Plotly.Plots.resize(plot);}).observe(el('cm-chart-scroll'));
+  const gkStore=window.PGSSGKImports.create({kind:'chartmap',prefix:'cm',canManage,getVersion:()=>change,
+    canReplace:()=>!dirty||confirm('Открыть импорт и заменить несохранённый проект?'),
+    getFiles:()=>{if(inputDirty)throw Error('Сначала примените изменённую вставку.');return files;},
+    getManualInput:()=>({text:el('cm-text').value,mode:el('cm-source-mode').value,site:el('cm-site').value,well:el('cm-well').value,start:Number(el('cm-start').value),step:Number(el('cm-step').value)}),
+    suggestTitle:()=>el('cm-project-title').value||files[0]?.name||'',onStateChange:syncDataControls,
+    onOpen:async data=>{const doc=data.document;if(doc.rows.length)core.validateRows(doc.rows);rows=doc.rows;files=[];notes=doc.source_notes||[];inputDirty=false;projectId=null;revision=0;plotGeneration++;change++;dirty=canManage();el('cm-text').value=doc.manual_input?.text||'';el('cm-project-title').value=data.title;el('cm-project-state').textContent=canManage()?'Новый проект для сохранённого импорта':'Чтение данных из БД';refreshFiles();refreshData();toggleInputs();await run(draw)();}});
   showLevels(defaultLevels);toggleInputs();
-  window.PGSSChartMap={activate:async()=>{try{el('cm-save').disabled=!state.canExport;el('cm-save-copy').disabled=!state.canExport;scaleButtons();if(!initialized){await projects();await loadScales();initialized=true;}if(ready)Plotly.Plots.resize(plot);}catch(error){msg(error.message,true);}}};
+  window.PGSSChartMap={activate:async()=>{try{el('cm-save').disabled=!canManage();el('cm-save-copy').disabled=!canManage();scaleButtons();await gkStore.activate();if(!initialized){await projects();await loadScales();initialized=true;}if(ready)Plotly.Plots.resize(plot);}catch(error){msg(error.message,true);}}};
 })();

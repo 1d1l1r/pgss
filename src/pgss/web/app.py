@@ -4,18 +4,19 @@ from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 from starlette.concurrency import run_in_threadpool
 
-from pgss.web import auth, chartmap, roseplot
+from pgss.web import access, auth, chartmap, gk_imports, roseplot
 from pgss.web.config import Settings
 from pgss.web.exporter import (
     create_csv_export,
@@ -30,10 +31,14 @@ from pgss.web.maps import get_sector_map
 from pgss.web.models import (
     Base,
     ChartMapProject,
+    GKImportBatch,
+    GKRawFile,
     MapLegendSettings,
     ReportDelivery,
     ReportRecipients,
     RosePlotProject,
+    UserAccessChange,
+    UserSectionAccess,
     UserSession,
 )
 from pgss.web.processor import (
@@ -154,6 +159,8 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
         MapLegendSettings.__table__.create(engine, checkfirst=True)
         ChartMapProject.__table__.create(engine, checkfirst=True)
         RosePlotProject.__table__.create(engine, checkfirst=True)
+        for model in (UserSectionAccess, UserAccessChange, GKImportBatch, GKRawFile):
+            model.__table__.create(engine, checkfirst=True)
         if engine.dialect.name == "postgresql":
             with engine.begin() as connection:
                 connection.execute(
@@ -202,20 +209,81 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
     def userdep(request: Request, db: Session = Depends(dbdep)):
         return auth.current(db, request, settings)
 
-    def importerdep(identity=Depends(userdep)):
-        if identity[0].role not in {"admin", "operator"}:
-            raise HTTPException(403, "Импорт доступен оператору или администратору.")
+    def importerdep(identity=Depends(userdep), db: Session = Depends(dbdep)):
+        access.require(db, identity[0], "spectra", operation="import")
         return identity
 
-    def analystdep(identity=Depends(userdep)):
-        if identity[0].role not in {"admin", "analyst"}:
-            raise HTTPException(403, "Обработка доступна аналитику или администратору.")
+    def analystdep(identity=Depends(userdep), db: Session = Depends(dbdep)):
+        access.require(db, identity[0], "spectra", operation="analyze")
         return identity
 
-    def exporterdep(identity=Depends(userdep)):
-        if identity[0].role not in {"admin", "analyst", "gis"}:
-            raise HTTPException(403, "Экспорт доступен аналитику, ГИС или администратору.")
+    def exporterdep(identity=Depends(userdep), db: Session = Depends(dbdep)):
+        access.require(db, identity[0], "spectra", operation="export")
         return identity
+
+    def admindep(identity=Depends(userdep)):
+        if identity[0].role != "admin":
+            raise HTTPException(403, "Управление пользователями доступно администратору.")
+        return identity
+
+    def section_dependency(section, write=False):
+        def dependency(identity=Depends(userdep), db: Session = Depends(dbdep)):
+            access.require(db, identity[0], section, write=write)
+            return identity
+
+        return dependency
+
+    spectraread = section_dependency("spectra")
+    chartread, chartwrite = section_dependency("chartmap"), section_dependency("chartmap", True)
+    roseread, rosewrite = section_dependency("roseplot"), section_dependency("roseplot", True)
+
+    def sharedread(identity=Depends(userdep), db: Session = Depends(dbdep)):
+        if not any(
+            item["view"] for item in access.permissions(db, identity[0])["capabilities"].values()
+        ):
+            raise HTTPException(403, "Нет доступа к разделам.")
+        return identity
+
+    def gkscalewrite(identity=Depends(userdep), db: Session = Depends(dbdep)):
+        caps = access.permissions(db, identity[0])["capabilities"]
+        if not any(caps[key]["manage"] for key in ("chartmap", "roseplot")):
+            raise HTTPException(403, "Изменение шкал доступно управляющему разделом ГК.")
+        return identity
+
+    @app.get("/api/admin/users")
+    def admin_users(
+        page: int = 1,
+        size: int = 20,
+        search: str = "",
+        identity=Depends(admindep),
+        db: Session = Depends(dbdep),
+    ):
+        if page < 1 or not 1 <= size <= 100 or len(search) > 254:
+            raise HTTPException(422, "Проверьте параметры списка.")
+        return access.list_users(db, page, size, search)
+
+    @app.post("/api/admin/users")
+    def admin_add_user(
+        body: access.NewUserInput, identity=Depends(admindep), db: Session = Depends(dbdep)
+    ):
+        return access.save_user(db, identity[0].id, body, domain=settings.email_domain)
+
+    @app.put("/api/admin/users/{user_id}")
+    def admin_update_user(
+        user_id: UUID,
+        body: access.UserInput,
+        identity=Depends(admindep),
+        db: Session = Depends(dbdep),
+    ):
+        return access.save_user(db, identity[0].id, body, user_id=user_id)
+
+    @app.get("/api/admin/access-history")
+    def admin_access_history(
+        page: int = 1, size: int = 20, identity=Depends(admindep), db: Session = Depends(dbdep)
+    ):
+        if page < 1 or not 1 <= size <= 100:
+            raise HTTPException(422, "Проверьте страницу и размер списка.")
+        return access.list_changes(db, page, size)
 
     @app.get("/api/health")
     def health(db: Session = Depends(dbdep)):
@@ -262,17 +330,19 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
             "email": user.email,
             "id": user.id,
             "role": user.role,
+            **access.permissions(db, user),
             "csrf": session.csrf_token,
             "expires_at": session.expires_at,
         }
 
     @app.get("/api/auth/me")
-    def me(identity=Depends(userdep)):
+    def me(identity=Depends(userdep), db: Session = Depends(dbdep)):
         user, session = identity
         return {
             "email": user.email,
             "id": user.id,
             "role": user.role,
+            **access.permissions(db, user),
             "csrf": session.csrf_token,
             "expires_at": session.expires_at,
         }
@@ -285,7 +355,7 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
         return {"ok": True}
 
     @app.get("/api/reference/detectors")
-    def detectors(identity=Depends(userdep), db: Session = Depends(dbdep)):
+    def detectors(identity=Depends(spectraread), db: Session = Depends(dbdep)):
         del identity
         rows = db.execute(
             text(
@@ -382,7 +452,7 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
         )
 
     @app.get("/api/analysis/batches")
-    def analysis_batches(identity=Depends(analystdep), db: Session = Depends(dbdep)):
+    def analysis_batches(identity=Depends(spectraread), db: Session = Depends(dbdep)):
         del identity
         return list_batches(db)
 
@@ -405,20 +475,20 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
     @app.get("/api/analysis/batches/{batch_id}/runs")
     def batch_analysis_runs(
         batch_id: UUID,
-        identity=Depends(userdep),
+        identity=Depends(spectraread),
         db: Session = Depends(dbdep),
     ):
         return list_batch_analysis_runs(db, str(batch_id))
 
     @app.get("/api/analysis/runs/{run_id}")
-    def analysis_run(run_id: str, identity=Depends(userdep), db: Session = Depends(dbdep)):
+    def analysis_run(run_id: str, identity=Depends(spectraread), db: Session = Depends(dbdep)):
         del identity
         return get_analysis_run(db, run_id)
 
     @app.get("/api/analysis/runs/{run_id}/calibration")
     def calibration_diagnostics(
         run_id: str,
-        identity=Depends(userdep),
+        identity=Depends(spectraread),
         db: Session = Depends(dbdep),
     ):
         del identity
@@ -427,7 +497,7 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
     @app.get("/api/analysis/runs/{run_id}/spectra")
     def analysis_spectra(
         run_id: str,
-        identity=Depends(userdep),
+        identity=Depends(spectraread),
         db: Session = Depends(dbdep),
     ):
         del identity
@@ -437,7 +507,7 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
     def analysis_spectrum_detail(
         run_id: str,
         spectrum_id: str,
-        identity=Depends(userdep),
+        identity=Depends(spectraread),
         db: Session = Depends(dbdep),
     ):
         del identity
@@ -448,7 +518,7 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
         run_id: str,
         limit: int = 200,
         offset: int = 0,
-        identity=Depends(userdep),
+        identity=Depends(spectraread),
         db: Session = Depends(dbdep),
     ):
         del identity
@@ -466,7 +536,7 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
         size: int = 128,
         radius_m: float | None = None,
         include_repaired: bool = True,
-        identity=Depends(userdep),
+        identity=Depends(spectraread),
         db: Session = Depends(dbdep),
     ):
         return get_sector_map(
@@ -534,17 +604,17 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
 
     @app.get("/api/history")
     def history(
-        limit: int = 10, page: int = 1, identity=Depends(userdep), db: Session = Depends(dbdep)
+        limit: int = 10, page: int = 1, identity=Depends(spectraread), db: Session = Depends(dbdep)
     ):
         del identity
         return list_history(db, limit=limit, page=page)
 
     @app.get("/api/settings/report-recipients")
-    def report_recipients(identity=Depends(userdep), db: Session = Depends(dbdep)):
+    def report_recipients(identity=Depends(spectraread), db: Session = Depends(dbdep)):
         return {"emails": get_recipients(db)}
 
     @app.get("/api/settings/map-legends")
-    def map_legends(identity=Depends(userdep), db: Session = Depends(dbdep)):
+    def map_legends(identity=Depends(sharedread), db: Session = Depends(dbdep)):
         return get_legends(db)
 
     @app.post("/api/settings/map-legends")
@@ -621,13 +691,13 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
         )
 
     @app.get("/api/reports/deliveries")
-    def report_deliveries(identity=Depends(userdep), db: Session = Depends(dbdep)):
+    def report_deliveries(identity=Depends(spectraread), db: Session = Depends(dbdep)):
         return {"items": list_deliveries(db)}
 
     @app.get("/api/exports/{export_id}/download")
     def download_stored_export(
         export_id: str,
-        identity=Depends(exporterdep),
+        identity=Depends(spectraread),
         db: Session = Depends(dbdep),
     ):
         del identity
@@ -643,12 +713,107 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
             },
         )
 
+    def gkread(
+        kind: Literal["chartmap", "roseplot"],
+        identity=Depends(userdep),
+        db: Session = Depends(dbdep),
+    ):
+        access.require(db, identity[0], kind)
+        return identity
+
+    def gkwrite(
+        kind: Literal["chartmap", "roseplot"],
+        identity=Depends(gkread),
+        db: Session = Depends(dbdep),
+    ):
+        access.require(db, identity[0], kind, write=True)
+        return identity
+
+    @app.post("/api/gk/{kind}/imports")
+    def gk_import_create(
+        kind: Literal["chartmap", "roseplot"],
+        metadata: str = Form(...),
+        files: list[UploadFile] = File(default=[]),
+        identity=Depends(gkwrite),
+        db: Session = Depends(dbdep),
+    ):
+        try:
+            if len(metadata) > 4_000_000:
+                raise HTTPException(413, "Слишком большой паспорт импорта.")
+            body = gk_imports.ImportInput.model_validate_json(metadata)
+            return gk_imports.store_import(db, kind, identity[0].id, body, files)
+        except ValidationError as exc:
+            db.rollback()
+            raise HTTPException(
+                422, "Проверьте паспорт, названия скважин и параметры ручной вставки."
+            ) from exc
+        finally:
+            for file in files:
+                file.file.close()
+
+    @app.get("/api/gk/{kind}/import-options")
+    def gk_import_options(
+        kind: Literal["chartmap", "roseplot"],
+        identity=Depends(gkread),
+        db: Session = Depends(dbdep),
+    ):
+        return gk_imports.import_options(db, kind)
+
+    @app.get("/api/gk/{kind}/imports")
+    def gk_import_list(
+        kind: Literal["chartmap", "roseplot"],
+        page: int = 1,
+        size: int = 20,
+        search: str = "",
+        year: int | None = None,
+        site: str = "",
+        identity=Depends(gkread),
+        db: Session = Depends(dbdep),
+    ):
+        if (
+            page < 1
+            or not 1 <= size <= 100
+            or len(search) > 150
+            or len(site) > 150
+            or year is not None
+            and not 1900 <= year <= 2200
+        ):
+            raise HTTPException(422, "Проверьте фильтры списка импортов.")
+        return gk_imports.list_imports(db, kind, page, size, search, year, site)
+
+    @app.get("/api/gk/{kind}/imports/{batch_id}")
+    def gk_import_get(
+        kind: Literal["chartmap", "roseplot"],
+        batch_id: UUID,
+        identity=Depends(gkread),
+        db: Session = Depends(dbdep),
+    ):
+        return gk_imports.get_import(db, kind, batch_id)
+
+    @app.get("/api/gk/{kind}/imports/{batch_id}/files/{file_id}")
+    def gk_file_download(
+        kind: Literal["chartmap", "roseplot"],
+        batch_id: UUID,
+        file_id: UUID,
+        identity=Depends(gkread),
+        db: Session = Depends(dbdep),
+    ):
+        item = gk_imports.get_file(db, kind, batch_id, file_id)
+        return Response(
+            content=item.content,
+            media_type="application/octet-stream",
+            headers={
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(item.filename, safe='')}",
+                "X-Content-SHA256": item.sha256.hex(),
+            },
+        )
+
     @app.post("/api/roseplot/parse")
-    def roseplot_parse(body: roseplot.AngularInput, identity=Depends(userdep)):
+    def roseplot_parse(body: roseplot.AngularInput, identity=Depends(roseread)):
         return roseplot.parse_text(body)
 
     @app.post("/api/roseplot/files")
-    async def roseplot_file(file: UploadFile = File(...), identity=Depends(userdep)):
+    async def roseplot_file(file: UploadFile = File(...), identity=Depends(roseread)):
         try:
             content = await file.read(10 * 1024 * 1024 + 1)
         finally:
@@ -660,14 +825,16 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
 
     @app.get("/api/roseplot/projects")
     def roseplot_projects(
-        page: int = 1, size: int = 20, identity=Depends(userdep), db: Session = Depends(dbdep)
+        page: int = 1, size: int = 20, identity=Depends(roseread), db: Session = Depends(dbdep)
     ):
         if page < 1 or not 1 <= size <= 100:
             raise HTTPException(422, "Проверьте страницу и размер списка.")
         return chartmap.list_projects(db, page, size, model=RosePlotProject)
 
     @app.get("/api/roseplot/projects/{project_id}")
-    def roseplot_project(project_id: UUID, identity=Depends(userdep), db: Session = Depends(dbdep)):
+    def roseplot_project(
+        project_id: UUID, identity=Depends(roseread), db: Session = Depends(dbdep)
+    ):
         item = db.get(RosePlotProject, str(project_id))
         if item is None:
             raise HTTPException(404, "Проект не найден.")
@@ -675,7 +842,7 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
 
     @app.post("/api/roseplot/projects")
     def roseplot_create(
-        body: roseplot.ProjectInput, identity=Depends(exporterdep), db: Session = Depends(dbdep)
+        body: roseplot.ProjectInput, identity=Depends(rosewrite), db: Session = Depends(dbdep)
     ):
         return chartmap.save_project(db, body, identity[0].id, model=RosePlotProject)
 
@@ -683,18 +850,18 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
     def roseplot_update(
         project_id: UUID,
         body: roseplot.ProjectInput,
-        identity=Depends(exporterdep),
+        identity=Depends(rosewrite),
         db: Session = Depends(dbdep),
     ):
         return chartmap.save_project(db, body, identity[0].id, project_id, model=RosePlotProject)
 
     @app.get("/api/chartmap/scales")
-    def chartmap_scales(identity=Depends(userdep), db: Session = Depends(dbdep)):
+    def chartmap_scales(identity=Depends(sharedread), db: Session = Depends(dbdep)):
         return get_chartmap_scales(db)
 
     @app.post("/api/chartmap/scales")
     def chartmap_scale_save(
-        body: ChartMapScaleInput, identity=Depends(exporterdep), db: Session = Depends(dbdep)
+        body: ChartMapScaleInput, identity=Depends(gkscalewrite), db: Session = Depends(dbdep)
     ):
         return save_chartmap_scale(
             db,
@@ -707,11 +874,11 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
         )
 
     @app.post("/api/chartmap/parse")
-    def chartmap_parse(body: chartmap.DepthInput, identity=Depends(userdep)):
+    def chartmap_parse(body: chartmap.DepthInput, identity=Depends(chartread)):
         return chartmap.parse_text(body)
 
     @app.post("/api/chartmap/files")
-    async def chartmap_file(file: UploadFile = File(...), identity=Depends(userdep)):
+    async def chartmap_file(file: UploadFile = File(...), identity=Depends(chartread)):
         content = await file.read(10 * 1024 * 1024 + 1)
         await file.close()
         if len(content) > 10 * 1024 * 1024:
@@ -722,14 +889,16 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
 
     @app.get("/api/chartmap/projects")
     def chartmap_projects(
-        page: int = 1, size: int = 20, identity=Depends(userdep), db: Session = Depends(dbdep)
+        page: int = 1, size: int = 20, identity=Depends(chartread), db: Session = Depends(dbdep)
     ):
         if page < 1 or not 1 <= size <= 100:
             raise HTTPException(422, "Некорректная страница.")
         return chartmap.list_projects(db, page, size)
 
     @app.get("/api/chartmap/projects/{project_id}")
-    def chartmap_project(project_id: UUID, identity=Depends(userdep), db: Session = Depends(dbdep)):
+    def chartmap_project(
+        project_id: UUID, identity=Depends(chartread), db: Session = Depends(dbdep)
+    ):
         item = db.get(ChartMapProject, str(project_id))
         if item is None:
             raise HTTPException(404, "Проект не найден.")
@@ -737,7 +906,7 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
 
     @app.post("/api/chartmap/projects")
     def chartmap_create(
-        body: chartmap.ProjectInput, identity=Depends(exporterdep), db: Session = Depends(dbdep)
+        body: chartmap.ProjectInput, identity=Depends(chartwrite), db: Session = Depends(dbdep)
     ):
         return chartmap.save_project(db, body, identity[0].id)
 
@@ -745,7 +914,7 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
     def chartmap_update(
         project_id: UUID,
         body: chartmap.ProjectInput,
-        identity=Depends(exporterdep),
+        identity=Depends(chartwrite),
         db: Session = Depends(dbdep),
     ):
         return chartmap.save_project(db, body, identity[0].id, project_id)

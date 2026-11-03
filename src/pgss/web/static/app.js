@@ -1,4 +1,5 @@
 const state = {
+  userId:null,isAdmin:false,capabilities:{},
   csrf: null, stageId: null, preview: null, files: [], canImport: false, canAnalyze: false, canExport: false,
   analysisBatches: [],
   exportRunIds: [], reportRecipients: [], analysisBusy: false,
@@ -28,7 +29,11 @@ async function api(path, options = {}) {
   const response = await fetch(path, { credentials: "same-origin", ...options, headers });
   let body = null;
   try { body = await response.json(); } catch { body = {}; }
-  if (!response.ok) throw new Error(body.detail || `HTTP ${response.status}`);
+  if (!response.ok) {
+    if(response.status===403)window.PGSSAccess?.queueRefresh();
+    if(response.status===401&&state.csrf)window.PGSSAccess?.signedOut();
+    throw new Error(typeof body.detail==='string'?body.detail:`HTTP ${response.status}`);
+  }
   return body;
 }
 
@@ -37,33 +42,62 @@ function showStatus(target, text, kind = "") {
   target.className = `status ${kind}`;
 }
 
+function applyIdentity(me){
+  state.csrf=me.csrf;state.userId=me.id;state.isAdmin=me.is_admin;state.capabilities=me.capabilities||{};
+  const spectra=state.capabilities.spectra||{};
+  state.canImport=!!spectra.import;state.canAnalyze=!!spectra.analyze;state.canExport=!!spectra.export;
+  $('identity').textContent=`${me.email} · ${state.isAdmin?'администратор':'пользователь'}`;
+  $('report-settings').classList.toggle('hidden',!state.canExport);
+  $('spectra-import-controls').classList.toggle('hidden',!state.canImport);
+  $('upload').disabled=!state.canImport||!state.files.length;
+  $('run-analysis').disabled=!state.canAnalyze||state.analysisBusy||!selectedAnalysisBatchIds().length;
+  $('refresh-batches').disabled=!spectra.view;
+  for(const id of ['recipient-emails','save-recipients'])$(id).disabled=!state.canExport;
+  if(!state.canExport)for(const id of ['map-legend-save','map-legend-copy'])$(id).disabled=true;
+  updateExportScope();updateHistorySelection();
+}
+
+let accessStamp='',accessRefresh=null,accessTimer=null;
+async function refreshAccess(){
+  if(accessRefresh)return accessRefresh;
+  accessRefresh=(async()=>{const me=await api('/api/auth/me'),stamp=JSON.stringify([me.is_admin,me.capabilities]);applyIdentity(me);if(stamp!==accessStamp){accessStamp=stamp;await window.PGSSWorkspaces.applyAccess();}})();
+  try{await accessRefresh;}finally{accessRefresh=null;}
+}
+window.PGSSAccess={refresh:refreshAccess,queueRefresh:()=>{if(!accessTimer)accessTimer=setTimeout(()=>{accessTimer=null;refreshAccess().catch(()=>{});},200);},signedOut:()=>{state.csrf=null;state.capabilities={};state.isAdmin=false;for(const id of ['import-panel','chartmap-panel','roseplot-panel','admin-panel','workspace-tabs','access-empty'])$(id).classList.add('hidden');$('login-panel').classList.remove('hidden');}};
+$('refresh-access').addEventListener('click',()=>refreshAccess().catch(error=>showStatus($('global-status'),error.message,'error')));
+
 async function initialize() {
   try {
+    if(!window.PGSSWorkspaces)await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
     const me = await api("/api/auth/me");
-    state.csrf = me.csrf;
-    state.canImport = ["admin", "operator"].includes(me.role);
-    state.canAnalyze = ["admin", "analyst"].includes(me.role);
-    state.canExport = ["admin", "analyst", "gis"].includes(me.role);
-    $("report-settings").classList.toggle("hidden", !state.canExport);
-    $("identity").textContent = `${me.email} · ${me.role}`;
+    applyIdentity(me);accessStamp=JSON.stringify([me.is_admin,me.capabilities]);
+    setInterval(()=>{if(state.csrf&&document.visibilityState==='visible')refreshAccess().catch(()=>{});},60000);
     $("login-panel").classList.add("hidden");
-    $("import-panel").classList.remove("hidden");
     $("workspace-tabs").classList.remove("hidden");
-    if (!state.canImport) {
-      showStatus($("global-status"), "Для загрузки нужна роль operator. Администратор может назначить её учётной записи.", "error");
-      $("upload").disabled = true;
-    }
-    if (!state.canAnalyze) {
-      $("refresh-batches").disabled = true;
-      showStatus($("analysis-status"), "Для обработки нужна роль analyst или admin.", "error");
-    }
-    const detectors = await api("/api/reference/detectors");
-    $("detector").innerHTML = detectors.map(item => `<option value="${escapeHtml(item.code)}">${escapeHtml(item.code)} · ${escapeHtml(item.crystal_serial)}</option>`).join("");
-    if (state.canAnalyze) await loadAnalysisBatches();
-    await loadHistory();
-    if (state.canExport) await loadReportRecipients();
+    await window.PGSSWorkspaces.applyAccess();
   } catch { /* anonymous */ }
 }
+
+let spectraLoading=null,spectraLoaded=false,recipientsLoaded=false;
+async function ensureSpectra(){
+  if(!state.capabilities.spectra?.view)return;
+  if(spectraLoading)return spectraLoading;
+  spectraLoading=(async()=>{
+    if (!state.canAnalyze) {
+      showStatus($("analysis-status"), "Можно открывать сохранённые обработки. Запуск нового расчёта недоступен.");
+    }
+    if(!spectraLoaded){
+    const detectors = await api("/api/reference/detectors");
+    $("detector").innerHTML = detectors.map(item => `<option value="${escapeHtml(item.code)}">${escapeHtml(item.code)} · ${escapeHtml(item.crystal_serial)}</option>`).join("");
+    await loadAnalysisBatches();
+    await loadHistory();
+    spectraLoaded=true;
+    }
+    if(state.canExport&&!recipientsLoaded){await loadReportRecipients();recipientsLoaded=true;}
+  })();
+  try{await spectraLoading;}catch(error){showStatus($('global-status'),error.message,'error');}finally{spectraLoading=null;}
+}
+window.PGSSSpectra={activate:ensureSpectra};
 
 $("request-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -335,7 +369,7 @@ async function loadHistory() {
       const exports = (run.exports || []).map(item => {
         const format = (item.parameters?.format || "файл").toUpperCase();
         const mode = item.parameters?.mapping_mode || item.profile;
-        const disabled = !item.available || !state.canExport ? " disabled" : "";
+        const disabled = !item.available || !(state.capabilities?.spectra?.view??state.canExport) ? " disabled" : "";
         const title = item.available ? "Скачать сохранённый файл" : "Файл старой выгрузки не был сохранён";
         return `<div class="history-export"><div><b>${escapeHtml(format)} · ${escapeHtml(mode)}</b>` +
           `<small>${escapeHtml(dateOrDash(item.created_at))} · ${escapeHtml(item.created_by)} · ${escapeHtml(formatBytes(item.output_bytes))}</small>` +
