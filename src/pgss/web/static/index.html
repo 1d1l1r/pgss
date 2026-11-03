@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PGSS — импорт и обработка спектров</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/chartmap.css?v=20261102-5">
+</head>
+<body>
+  <header>
+    <div>
+      <span class="eyebrow">Полевые гамма-спектры</span>
+      <h1>PGSS</h1>
+    </div>
+    <div id="identity" class="identity">Не выполнен вход</div>
+  </header>
+
+  <main>
+    <section id="login-panel" class="card narrow">
+      <h2>Вход через @nnc.kz</h2>
+      <p class="muted">Пароля нет: отправим одноразовый шестизначный код.</p>
+      <form id="request-form" class="inline-form">
+        <label>Почтовый ящик
+          <span class="email-field"><input id="username" required autocomplete="username"><b>@nnc.kz</b></span>
+        </label>
+        <button type="submit">Получить код</button>
+      </form>
+      <form id="verify-form" class="inline-form hidden">
+        <label>Код из письма<input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+        <button type="submit">Войти</button>
+      </form>
+      <div id="login-status" class="status"></div>
+    </section>
+
+    <nav id="workspace-tabs" class="workspace-tabs hidden" aria-label="Инструменты PGSS">
+      <button type="button" data-workspace="spectra" aria-pressed="true">ПГСС (Спектры)</button>
+      <button type="button" data-workspace="chartmap" aria-pressed="false">ГК (Скважины)</button>
+      <button type="button" data-workspace="roseplot" aria-pressed="false">ГК (По углам)</button>
+    </nav>
+    <section id="import-panel" class="hidden">
+      <div class="card">
+        <div class="step-title"><span>1</span><div><h2>Паспорт импорта</h2><p>Эти данные считаются достоверными. Имя файла останется только для аудита.</p></div></div>
+        <div class="grid three">
+          <label>Объект / площадка<input id="site-name" placeholder="Например, объект Дегелен" required></label>
+          <label>Код объекта<input id="site-code" placeholder="DEG" required></label>
+          <label>Детектор<select id="detector" required></select></label>
+          <label>Режим загрузки<select id="mode"><option value="multi_sector">Несколько секторов</option><option value="single_sector">Один сектор</option></select></label>
+          <label>Режим съёмки<select id="survey-mode"><option value="continuous">Непрерывная, змейкой</option><option value="discrete">Дискретные точки</option></select></label>
+          <label>Координаты<select id="coordinate-mode"><option value="embedded_gnss">Встроены в спектры</option><option value="discrete_grid">Сетка ГИС</option><option value="mixed">Смешанный режим</option></select></label>
+          <label>Дата съёмки<input id="measurement-date" type="date"></label>
+          <label>Кампания / вахта<input id="campaign" placeholder="Необязательно"></label>
+          <label id="single-sector-wrap" class="hidden">Название сектора<input id="single-sector" placeholder="101-X10"></label>
+        </div>
+        <label>Комментарий оператора<textarea id="comment" rows="2" placeholder="Что важно знать об этой партии"></textarea></label>
+      </div>
+
+      <div class="card">
+        <div class="step-title"><span>2</span><div><h2>Папка со спектрами</h2><p>В мультисекторном режиме секторами считаются вложенные папки, в которых непосредственно лежат рабочие спектры. Промежуточные папки, Cal и Log пропускаются.</p></div></div>
+        <div class="folder-row">
+          <label class="folder-picker">Выбрать папку<input id="folder" type="file" webkitdirectory multiple></label>
+          <div id="folder-summary" class="muted">Папка ещё не выбрана</div>
+          <button id="upload" type="button" disabled>Загрузить и проверить</button>
+        </div>
+        <div id="progress-wrap" class="hidden"><progress id="progress" max="100" value="0"></progress><span id="progress-text"></span></div>
+      </div>
+
+      <div id="preview-card" class="card hidden">
+        <div class="step-title"><span>3</span><div><h2>Предпросмотр</h2><p>Проверьте сектора и предупреждения до необратимого подтверждения.</p></div></div>
+        <div id="summary-counters" class="counters"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Папка</th><th>Сектор в БД</th><th>Спектры</th><th>Cal</th><th>Log</th><th>QC</th><th>Статус</th></tr></thead>
+            <tbody id="sector-rows"></tbody>
+          </table>
+        </div>
+        <div class="confirm-row">
+          <label class="check"><input id="confirm-truth" type="checkbox"> Я проверил объект, детектор и названия секторов</label>
+          <button id="confirm" type="button" disabled>Подтвердить импорт</button>
+        </div>
+      </div>
+
+      <div id="analysis-card" class="card">
+        <div class="step-title"><span>4</span><div><h2>Обработка</h2><p>Каждый запуск создаёт новую версию результатов. Исходные измерения и предыдущие расчёты не изменяются.</p></div></div>
+        <div class="grid analysis-browser">
+          <label>Год<select id="analysis-year"><option value="">Загрузите список партий</option></select></label>
+          <label>Объект<select id="analysis-site"><option value="">Сначала выберите год</option></select></label>
+          <label>Профиль<select id="analysis-profile" disabled><option>Cs-137 · Poisson fit + контрольный ROI</option></select></label>
+          <fieldset class="sector-picker-fieldset">
+            <legend>Сектора для обработки</legend>
+            <div class="sector-picker-actions"><button id="select-all-sectors" class="secondary" type="button">Выбрать все</button><button id="clear-sectors" class="secondary" type="button">Снять выбор</button></div>
+            <div id="analysis-sectors" class="sector-picker"><span class="muted">Нет доступных секторов.</span></div>
+          </fieldset>
+        </div>
+        <div id="saved-sector-runs" class="saved-sector-runs hidden">
+          <label>Сохранённые обработки выбранного сектора<select id="saved-analysis-run" disabled><option value="">Выберите один сектор</option></select></label>
+          <p id="saved-sector-runs-status" class="muted">Выберите обработку, чтобы открыть её результаты и диагностику.</p>
+        </div>
+        <div class="analysis-actions">
+          <button id="refresh-batches" type="button">Обновить партии</button>
+          <button id="run-analysis" type="button" disabled>Запустить обработку</button>
+        </div>
+        <div id="analysis-summary" class="counters"></div>
+        <div id="analysis-status" class="status">Для первой версии доступен только честный Cs-137 в CPS. Бк/м³ и GIS-подстановка здесь не выполняются.</div>
+        <div id="calibration-diagnostics" class="diagnostics hidden">
+          <h3>Диагностика энергетической калибровки</h3>
+          <div id="calibration-counters" class="counters"></div>
+          <div id="calibration-chart" class="calibration-chart"></div>
+          <div id="calibration-qc" class="status"></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Время</th><th>Источник</th><th>Сектор</th><th>Centroid</th><th>FWHM, кэВ</th><th>Offset, кэВ</th><th>Gain, кэВ/канал</th><th>Deviance</th></tr></thead>
+              <tbody id="calibration-rows"></tbody>
+            </table>
+          </div>
+        </div>
+        <section id="sector-map" class="diagnostics sector-map hidden">
+          <div class="diagnostics-heading">
+            <div><h3>Карта сектора</h3><p id="map-caption" class="muted"></p></div>
+            <button id="map-fullscreen" type="button">На весь экран</button>
+          </div>
+          <div class="map-controls">
+            <label>Показатель<select id="map-layer"><option value="total">Общий CPS</option></select></label>
+            <label>Отображение<select id="map-view"><option value="surface">Поверхность и точки</option><option value="points">Только точки</option><option value="contours">Изолинии и точки</option></select></label>
+            <label>Сетка<select id="map-grid-size"><option value="64">64</option><option value="128" selected>128</option><option value="256">256</option></select></label>
+            <label>Радиус, м<input id="map-radius" type="number" min="1" max="10000" placeholder="Авто"></label>
+            <label>Палитра<select id="map-palette"><option value="Viridis">Viridis</option><option value="Turbo">Turbo</option></select></label>
+          </div>
+          <div class="map-legend-controls">
+            <label>Шкала легенды<select id="map-legend-preset"><option value="auto">Авто: по диапазону данных</option></select></label>
+            <button id="map-legend-edit" type="button">Редактировать шкалу</button>
+            <button id="map-legend-reload" type="button">Обновить шкалы</button>
+          </div>
+          <div id="map-legend-editor" class="map-legend-editor hidden">
+            <div class="grid three">
+              <label>Название<input id="map-legend-name" maxlength="100"></label>
+              <label>Показатель<input id="map-legend-layer" maxlength="50" placeholder="total или Cs-137"></label>
+              <label class="check"><input id="map-legend-default" type="checkbox"> По умолчанию для показателя</label>
+            </div>
+            <p class="muted">Каждая строка — нижняя граница цветового интервала в CPS. Последний цвет применяется от последней границы и выше; значения ниже первой границы получают первый цвет.</p>
+            <div class="table-wrap legend-level-table"><table><thead><tr><th>От, CPS</th><th>Цвет</th><th>Непрозрачность, %</th><th></th></tr></thead><tbody id="map-legend-levels"></tbody></table></div>
+            <div class="map-switches">
+              <button id="map-legend-add" type="button">Добавить уровень</button>
+              <button id="map-legend-apply" type="button">Применить</button>
+              <button id="map-legend-save" type="button">Сохранить изменения</button>
+              <button id="map-legend-copy" type="button">Сохранить как новую</button>
+              <button id="map-legend-cancel" type="button">Закрыть</button>
+            </div>
+          </div>
+          <p id="map-legend-status" class="muted"></p>
+          <div class="map-switches">
+            <label class="check"><input id="map-points" type="checkbox" checked> Точки</label>
+            <label class="check"><input id="map-route" type="checkbox"> Маршрут</label>
+            <label class="check"><input id="map-contours" type="checkbox" checked> Изолинии</label>
+            <label class="check"><input id="map-repaired" type="checkbox" checked> Восстановленные координаты</label>
+            <button id="map-refresh" type="button">Обновить карту</button>
+            <button id="map-reset" type="button">Полный сектор</button>
+          </div>
+          <div id="map-counters" class="counters"></div>
+          <div id="sector-map-plot" class="sector-map-plot" aria-label="Интерактивная карта CPS выбранного сектора"></div>
+          <p class="chart-help">Колесо — масштаб, перетаскивание — сдвиг. Нажмите на точку, чтобы открыть её спектр. Ромбы — восстановленные координаты. Поверхность — линейная интерполяция в пределах покрытия; пустые области не заполнены. Шкала — исходный CPS выбранной обработки.</p>
+          <div id="map-status" class="status"></div>
+        </section>
+        <div id="spectrum-diagnostics" class="diagnostics spectrum-diagnostics hidden">
+          <div class="diagnostics-heading">
+            <div><h3>Детальный расчёт каждого спектра</h3><p class="muted">Исходные каналы, применённая калибровка, энергетическая сумма, ROI и фоновые окна.</p></div>
+            <div class="diagnostics-actions">
+              <div id="spectrum-position" class="badge">—</div>
+              <button id="spectrum-fullscreen" type="button">На весь экран</button>
+            </div>
+          </div>
+          <div class="spectrum-nav">
+            <button id="spectrum-prev" type="button" aria-label="Предыдущий спектр">←</button>
+            <label>Результат<select id="spectrum-picker"></select></label>
+            <button id="spectrum-next" type="button" aria-label="Следующий спектр">→</button>
+          </div>
+          <div class="chart-toolbar">
+            <label>Что показывать<select id="spectrum-source"><option value="summed">Сумма на энергетической сетке</option><option value="raw">Исходный спектр точки</option></select></label>
+            <label>Ось X<select id="spectrum-axis"><option value="energy">Энергия, кэВ</option><option value="channel">Каналы</option></select></label>
+            <label>Вид спектра<select id="spectrum-style"><option value="line">Линия</option><option value="bars">Импульсные столбики</option></select></label>
+            <label class="check compact"><input id="spectrum-log" type="checkbox"> Логарифмическая Y</label>
+            <button id="spectrum-reset" type="button">Сбросить масштаб</button>
+          </div>
+          <div id="spectrum-counters" class="counters"></div>
+          <div id="spectrum-chart-shell" class="spectrum-chart-shell">
+            <canvas id="spectrum-chart" height="430" aria-label="Интерактивный график спектра"></canvas>
+            <div id="spectrum-tooltip" class="chart-tooltip hidden"></div>
+          </div>
+          <p class="chart-help">←/→ — соседний спектр. Колесо — масштаб, перетаскивание — сдвиг, двойной щелчок — полный диапазон. В полноэкранном режиме нижнюю границу графика можно тянуть по высоте. При переключении сохраняются энергетический диапазон и положение страницы.</p>
+          <div id="spectrum-details" class="spectrum-details"></div>
+          <h3>Спектры, вошедшие в сумму</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>#</th><th>Файл / время</th><th>Live time</th><th>Offset, кэВ</th><th>Gain, кэВ/канал</th><th>Назначение калибровки</th></tr></thead>
+              <tbody id="spectrum-support-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="export-card" class="card hidden">
+        <div class="step-title"><span>5</span><div><h2>Результаты и экспорт</h2><p>В БД и научной выгрузке сохраняется исходный CPS каждой точки. Любая GIS-подстановка записывается отдельно и не меняет результат анализа.</p></div></div>
+        <div id="export-counters" class="counters"></div>
+        <div id="export-scope" class="status"></div>
+        <div class="export-controls">
+          <label>Значение для карты<select id="mapping-mode">
+            <option value="native">Исходный CPS без подстановки</option>
+            <option value="nonpositive_to_sector_mean">Legacy: CPS ≤ 0 заменить средним положительных точек сектора</option>
+          </select></label>
+          <div class="export-buttons">
+            <button id="download-xlsx" type="button">Скачать Excel</button>
+            <button id="download-csv" class="secondary" type="button">Скачать CSV</button>
+          </div>
+        </div>
+        <div id="mapping-warning" class="status">Рекомендуемый режим: исходный CPS. Нулевое значение является данными, а не пропуском.</div>
+        <div class="report-mail-panel">
+          <h3>Отправить отчёты по почте</h3>
+          <div id="report-recipients" class="recipient-picker"><span class="muted">Добавьте адреса в настройках получателей ниже.</span></div>
+          <button id="send-reports" type="button" disabled>Отправить выбранным получателям</button>
+          <div id="report-mail-status" class="status"></div>
+        </div>
+        <div class="table-wrap result-preview">
+          <table>
+            <thead><tr><th>N</th><th>Файл / время</th><th>WGS84</th><th>CPS</th><th>u(CPS)</th><th>Порог</th><th>Предел</th><th>Решение</th><th>QC</th></tr></thead>
+            <tbody id="result-rows"></tbody>
+          </table>
+        </div>
+        <div id="export-status" class="status"></div>
+      </div>
+
+      <div id="history-card" class="card">
+        <div class="step-title"><span>6</span><div><h2>История запусков и выгрузок</h2><p>Открывайте прежние расчёты и повторно скачивайте сохранённые файлы без пересчёта.</p></div></div>
+        <div class="history-heading">
+          <div id="history-counters" class="counters"></div>
+          <button id="refresh-history" type="button">Обновить историю</button>
+          <button id="use-history-selection" type="button">Выгрузить выбранные запуски</button>
+          <button id="clear-history-selection" type="button">Снять выбор</button>
+        </div>
+        <div class="history-pagination">
+          <label>На странице<select id="history-page-size"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select></label>
+          <button id="history-first" type="button" aria-label="Первая страница">«</button>
+          <button id="history-prev" type="button" aria-label="Предыдущая страница">←</button>
+          <label>Страница<input id="history-page" type="number" min="1" value="1"></label>
+          <span id="history-page-total">из 1</span>
+          <button id="history-next" type="button" aria-label="Следующая страница">→</button>
+          <button id="history-last" type="button" aria-label="Последняя страница">»</button>
+          <span id="history-selection-count" class="muted">Выбрано: 0</span>
+        </div>
+        <div class="table-wrap history-table">
+          <table>
+            <thead><tr><th>Выбрать</th><th>Запуск</th><th>Объект / сектор</th><th>Детектор</th><th>Результаты</th><th>Алгоритм / автор</th><th>Выгрузки</th><th></th></tr></thead>
+            <tbody id="history-rows"></tbody>
+          </table>
+        </div>
+        <div id="history-status" class="status"></div>
+        <h3>Отправки по почте</h3>
+        <div class="table-wrap"><table><thead><tr><th>Время / автор</th><th>Получатели</th><th>Сектора / паспорт отправки</th><th>Статус</th></tr></thead><tbody id="delivery-rows"></tbody></table></div>
+      </div>
+
+      <div id="report-settings" class="card hidden">
+        <h2>Настройки получателей отчётов</h2>
+        <p class="muted">Общий список. Адреса можно вставить строками, через запятую, точку с запятой или JSON-массивом. При отправке выбираются нужные получатели.</p>
+        <label>Email-адреса<textarea id="recipient-emails" rows="4" placeholder="gis@nnc.kz&#10;operator@nnc.kz"></textarea></label>
+        <button id="save-recipients" type="button">Сохранить список</button>
+        <div id="recipient-settings-status" class="status"></div>
+      </div>
+
+      <div id="global-status" class="status"></div>
+    </section>
+    <section id="chartmap-panel" class="hidden" aria-label="ГК (Скважины)">
+      <div class="card cm-heading">
+        <div><span class="eyebrow">Гамма-каротаж</span><h2>ГК (Скважины)</h2><p class="muted">Значения по глубине. Несколько скважин, общая шкала и исходные данные в каждой подсказке.</p></div>
+        <span id="cm-counts" class="badge">Нет данных</span>
+      </div>
+      <div class="card cm-project-bar">
+        <label>Название проекта<input id="cm-project-title" maxlength="150" placeholder="Объект и скважины"></label>
+        <button id="cm-save" type="button">Сохранить</button><button id="cm-save-copy" type="button" class="secondary">Сохранить копию</button>
+        <button id="cm-new" type="button" class="secondary">Новый проект</button><span id="cm-project-state" class="muted">Новый проект</span>
+      </div>
+      <div class="cm-layout">
+        <aside>
+          <div class="card">
+            <h3>Данные</h3>
+            <p class="muted">Выберите один или несколько отчётов XLS/XLSX. Читаются столбцы CPS; столбцы MDA не подставляются вместо CPS.</p>
+            <input id="cm-files" class="hidden" type="file" accept=".xls,.xlsx" multiple>
+            <button id="cm-upload" type="button">Добавить Excel-файлы</button>
+            <p id="cm-load-progress" class="muted" aria-live="polite"></p>
+            <div class="table-wrap"><table class="cm-file-table"><thead><tr><th>Файл</th><th>Объект</th><th>Скважина</th><th></th></tr></thead><tbody id="cm-file-list"></tbody></table></div>
+            <details><summary>Вставить данные вручную</summary>
+              <label>Формат<select id="cm-source-mode"><option value="named">Объект_Скважина_Глубина Значение</option><option value="column">Значения одной скважины</option><option value="table">Таблица из четырёх столбцов</option></select></label>
+              <p id="cm-input-help" class="muted"></p>
+              <div id="cm-column-fields" class="grid two hidden"><label>Объект<input id="cm-site"></label><label>Скважина<input id="cm-well"></label><label>Первая глубина, см<input id="cm-start" type="number" min="0" step="any" value="0"></label><label>Шаг, см<input id="cm-step" type="number" min="0.001" step="any" value="5"></label></div>
+              <label>Исходные строки<textarea id="cm-text" rows="7" spellcheck="false" placeholder="1267_1B_0 58,97&#10;1267_1B_5 66,30"></textarea></label>
+              <button id="cm-parse" type="button" class="secondary">Заменить данные вставкой</button>
+            </details>
+            <details><summary>Сохранённые проекты</summary><div id="cm-projects"></div><div class="cm-actions"><button id="cm-project-prev" type="button" class="secondary">←</button><span id="cm-project-page"></span><button id="cm-project-next" type="button" class="secondary">→</button><button id="cm-refresh-projects" type="button" class="secondary">Обновить</button></div></details>
+            <details><summary>Проект в файле</summary><p class="muted">JSON содержит исходные значения и настройки; его можно открыть на другом рабочем месте.</p><button id="cm-json" type="button" class="secondary">Скачать JSON</button><label>Открыть JSON проекта<input id="cm-json-file" type="file" accept=".json"></label></details>
+          </div>
+          <div class="card">
+            <h3>Скважины и показатель</h3>
+            <label>Показатель<select id="cm-metric"></select></label>
+            <div class="cm-actions"><button id="cm-all" type="button" class="secondary">Все</button><button id="cm-none" type="button" class="secondary">Снять выбор</button></div>
+            <div id="cm-wells" class="cm-well-list"></div>
+            <label>Представление глубины<select id="cm-render-mode"><option value="points">Точки измерений</option><option value="intervals">От глубины до следующей</option></select></label>
+            <label>Высота ячейки / последнего слоя, см<input id="cm-cell-height" type="number" min="0.001" max="1000000" step="any" value="5"></label>
+            <label class="check"><input id="cm-interpolate" type="checkbox"> Плавный градиент по глубине</label>
+            <div id="cm-linear-fields" class="hidden"><label>Плавность / детализация: <output id="cm-divisions-value" for="cm-divisions">20</output><input id="cm-divisions" type="range" min="1" max="100" value="20"></label><p class="muted">Число цветовых переходов между измерениями. Линейная интерполяция; исходные значения не меняются. Для плавности цвета переходят между уровнями шкалы.</p><label>Максимальный разрыв для интерполяции, см<input id="cm-max-gap" type="number" min="0.001" step="any" value="20"></label></div>
+            <label class="check"><input id="cm-points" type="checkbox"> Показывать точки измерений</label>
+          </div>
+          <div class="card">
+            <h3>Цветовая шкала</h3>
+            <label>Режим<select id="cm-scale-mode"><option value="auto">Авто по диапазону данных</option><option value="steps">Фиксированные интервалы</option><option value="gradient">Градиент по заданным уровням</option></select></label>
+            <label>Автоматическая палитра<select id="cm-palette"><option>Viridis</option><option>Turbo</option><option>Cividis</option><option>YlOrRd</option><option>RdYlGn</option></select></label>
+            <div id="cm-scale-editor" class="hidden"><label>Шкала из библиотеки<select id="cm-preset"><option value="legacy">ГК · исходная шкала</option></select></label>
+              <p class="muted">Границы идут по возрастанию. В ступенчатом режиме каждая строка — нижняя граница интервала, крайние цвета продолжаются за диапазон. Правки сохраняются в проекте; в общую библиотеку — отдельной кнопкой.</p>
+              <div class="table-wrap cm-level-scroll"><table class="cm-level-table"><thead><tr><th>Значение</th><th>Цвет</th><th>%</th><th></th></tr></thead><tbody id="cm-levels"></tbody></table></div>
+              <button id="cm-add-level" type="button" class="secondary">Добавить уровень</button>
+              <label>Название своей шкалы<input id="cm-scale-name" maxlength="100" placeholder="Например: Am · рабочая шкала"></label>
+              <div class="cm-actions"><button id="cm-scale-save-new" type="button">Сохранить новую</button><button id="cm-scale-update" type="button" class="secondary" disabled>Обновить выбранную</button><button id="cm-scale-refresh" type="button" class="secondary">Обновить библиотеку</button></div>
+              <p id="cm-scale-status" class="muted" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </aside>
+        <div class="cm-main">
+          <div id="cm-chart-card" class="card">
+            <div class="cm-actions"><h3>Профили по глубине</h3><button id="cm-fullscreen" type="button" class="secondary">На весь экран</button><button id="cm-reset" type="button" class="secondary">Сбросить масштаб</button></div>
+            <details class="cm-chart-settings"><summary>Подписи и размеры графика</summary><div class="grid two">
+              <label>Заголовок<input id="cm-title" maxlength="200" value="Распределение CPS по глубине"></label>
+              <label>Единицы / подпись шкалы<input id="cm-unit" maxlength="100" value="CPS"></label>
+              <label>Ось X<input id="cm-x-label" maxlength="100" value="Скважина"></label><label>Ось Y<input id="cm-y-label" maxlength="100" value="Глубина, см"></label>
+              <label>Ширина колонки<input id="cm-bar-width" type="number" min="0.1" max="1" step="0.05" value="0.65"></label>
+              <label>Высота графика, px<input id="cm-height" type="number" min="350" max="1800" step="50" value="650"></label>
+            </div></details>
+            <div class="cm-actions"><label class="check"><input id="cm-borders" type="checkbox"> Границы ячеек</label><button id="cm-draw" type="button">Построить / применить</button></div>
+            <div id="cm-chart-scroll" class="cm-chart-scroll"><div id="cm-plot" aria-label="Цветные профили скважин по глубине"></div></div>
+            <p id="cm-drawing-note" class="muted">Загрузите данные, чтобы построить профили.</p>
+            <div class="cm-actions"><button id="cm-png" type="button" class="secondary">Скачать PNG</button><button id="cm-svg" type="button" class="secondary">Скачать SVG</button><button id="cm-csv" type="button" class="secondary">Скачать исходные значения CSV</button></div>
+            <p class="muted">Колесо — масштаб, перетаскивание — сдвиг. По горизонтали скважины стоят в порядке добавления, без предположения о расстояниях между ними.</p>
+          </div>
+          <div id="cm-status" class="status" role="status" aria-live="polite"></div>
+          <details class="card"><summary>Предпросмотр исходных данных и замечания</summary><p id="cm-preview-note" class="muted"></p><p id="cm-notes" class="cm-notes muted"></p><pre id="cm-errors" class="cm-errors"></pre><div class="table-wrap"><table><thead><tr><th>Источник</th><th>Скважина</th><th>Глубина, см</th><th>Показатели</th></tr></thead><tbody id="cm-preview"></tbody></table></div></details>
+        </div>
+      </div>
+    </section>
+    <section id="roseplot-panel" class="hidden" aria-label="ГК (По углам)">
+      <div class="cm-heading card"><div><span class="eyebrow">Гамма-каротаж</span><h2>ГК (По углам)</h2><p class="muted">Полярные диаграммы CPS. Угол — направление измерения, радиус — выбранный показатель. Отдельная диаграмма для каждой группы.</p></div><span id="rp-counts" class="badge">Нет данных</span></div>
+      <div class="cm-project-bar card"><label>Название проекта<input id="rp-project-title" maxlength="150" placeholder="Объект · скважины · дата"></label><button id="rp-save" type="button">Сохранить</button><button id="rp-save-copy" type="button" class="secondary">Сохранить копию</button><button id="rp-new" type="button" class="secondary">Новый проект</button><span id="rp-project-state" class="muted">Новый проект</span></div>
+      <div class="cm-layout"><aside>
+        <div class="card"><h3>Данные</h3><p class="muted">Несколько XLS/XLSX со столбцами CPS. Угол берётся из имени «1267_2_10 см_45 гр» или из отдельного столбца «Угол».</p>
+          <button id="rp-upload" type="button">Добавить Excel-файлы</button><input id="rp-files" type="file" multiple accept=".xls,.xlsx" hidden><p id="rp-load-progress" class="muted" role="status"></p>
+          <div class="table-wrap"><table class="cm-file-table"><tbody id="rp-file-list"></tbody></table></div>
+          <details><summary>Вставить данные вручную</summary><p class="muted">Три столбца через табуляцию или «;»: группа, угол, CPS. Либо строка «1267_2_10 см_45 гр 12,5». Вставка заменяет данные проекта.</p><label>Измерения<textarea id="rp-text" rows="7" placeholder="Группа;Угол;CPS&#10;1267_2_10 см;0;12,5&#10;1267_2_10 см;45;18"></textarea></label><button id="rp-parse" type="button" class="secondary">Заменить данные вставкой</button></details>
+          <details><summary>Сохранённые проекты</summary><div id="rp-projects"></div><div class="cm-actions"><button id="rp-project-prev" type="button" class="secondary">←</button><span id="rp-project-page" class="muted"></span><button id="rp-project-next" type="button" class="secondary">→</button><button id="rp-refresh-projects" type="button" class="secondary">Обновить</button></div></details>
+          <details><summary>Проект в файле</summary><div class="cm-actions"><button id="rp-json" type="button" class="secondary">Скачать JSON</button></div><label>Открыть проект JSON<input id="rp-json-file" type="file" accept=".json,application/json"></label></details>
+        </div>
+        <div class="card"><h3>Группы и показатель</h3><label>Показатель<select id="rp-metric"></select></label><div class="cm-actions"><button id="rp-all" type="button" class="secondary">Все</button><button id="rp-none" type="button" class="secondary">Снять выбор</button></div><div id="rp-groups" class="cm-well-list"></div>
+          <label>Повторные измерения одного угла<select id="rp-duplicates"><option value="error">Требовать уточнения групп</option><option value="mean">Среднее арифметическое CPS</option></select></label><p class="muted">360° и 0° — одно направление. Среднее применяется только по явному выбору; число повторов и источники есть в подсказке.</p>
+        </div>
+        <div class="card"><h3>Цветовая шкала</h3><label>Режим<select id="rp-scale-mode"><option value="auto">Авто по диапазону данных</option><option value="steps">Фиксированные интервалы</option><option value="gradient">Градиент по заданным уровням</option></select></label><label>Палитра<select id="rp-palette"><option>Viridis</option><option>Turbo</option><option>Cividis</option><option>YlOrRd</option><option>RdYlGn</option></select></label>
+          <div id="rp-scale-editor" class="hidden"><label>Шкала из библиотеки ГК<select id="rp-preset"><option value="default">ГК · зелёный–красный</option></select></label><div class="table-wrap cm-level-scroll"><table class="cm-level-table"><thead><tr><th>Значение</th><th>Цвет</th><th>%</th><th></th></tr></thead><tbody id="rp-levels"></tbody></table></div><button id="rp-add-level" type="button" class="secondary">Добавить уровень</button><label>Название своей шкалы<input id="rp-scale-name" maxlength="100"></label><div class="cm-actions"><button id="rp-scale-save" type="button">Сохранить новую шкалу</button><button id="rp-scales-refresh" type="button" class="secondary">Обновить библиотеку</button></div><p id="rp-scale-status" class="muted" role="status"></p></div>
+        </div>
+      </aside><div class="cm-main">
+        <div id="rp-chart-card" class="card"><div class="cm-actions"><h3>Диаграммы по углам</h3><button id="rp-fullscreen" type="button" class="secondary">На весь экран</button><button id="rp-reset" type="button" class="secondary">Сбросить масштаб</button></div>
+          <details class="cm-chart-settings"><summary>Отображение и ориентация</summary><div class="grid two"><label>Заголовок<input id="rp-title" maxlength="200" value="Гамма-каротаж · CPS по углам"></label><label>Единицы / подпись шкалы<input id="rp-unit" maxlength="100" value="CPS"></label><label>Колонок диаграмм<select id="rp-columns"><option>1</option><option selected>2</option><option>3</option></select></label><label>Высота одной диаграммы, px<input id="rp-cell-height" type="number" min="300" max="650" step="10" value="380"></label><label>Направление отсчёта<select id="rp-direction"><option value="clockwise">По часовой стрелке</option><option value="counterclockwise">Против часовой стрелки</option></select></label><label>Поворот нуля от верха, ° по часовой<input id="rp-offset" type="number" min="-360" max="360" step="any" value="0"></label><label>Ширина лепестка, ° (0 — авто)<input id="rp-width" type="number" min="0" max="360" step="any" value="0"></label><label>Диаграмм на странице<select id="rp-page-size"><option selected>6</option><option>12</option><option>24</option></select></label></div>
+            <p class="muted">По умолчанию 0° расположен сверху. Это условный ноль измерения. Стороны света включайте, только если известна привязка нуля; поворот задаёт его азимут от севера.</p><label class="check"><input id="rp-cardinal" type="checkbox"> Подписывать стороны света</label><label class="check"><input id="rp-common-radius" type="checkbox" checked> Общий радиальный масштаб для всех выбранных групп</label><label class="check"><input id="rp-labels" type="checkbox"> Подписывать значения CPS</label><label class="check"><input id="rp-borders" type="checkbox" checked> Границы лепестков</label>
+          </details>
+          <div class="cm-actions"><button id="rp-draw" type="button">Построить / применить</button><button id="rp-prev" type="button" class="secondary">←</button><span id="rp-page-label" class="muted">Нет диаграмм</span><button id="rp-next" type="button" class="secondary">→</button></div>
+          <div class="cm-chart-scroll"><div id="rp-plot" aria-label="Полярные диаграммы CPS по углам"></div></div><p id="rp-drawing-note" class="muted">Загрузите измерения, чтобы построить диаграммы.</p><div class="cm-actions"><button id="rp-png" type="button" class="secondary">Скачать страницу PNG</button><button id="rp-svg" type="button" class="secondary">Скачать страницу SVG</button><button id="rp-csv" type="button" class="secondary">Исходные значения CSV</button></div><p class="muted">Подсказка показывает исходный CPS, угол, число повторов и источник. Ширина лепестков — настройка графики, а не угловое разрешение прибора. Между углами данные не восстанавливаются.</p>
+        </div>
+        <div id="rp-status" class="status" role="status" aria-live="polite"></div><details class="card"><summary>Исходные данные и замечания</summary><p id="rp-preview-note" class="muted"></p><pre id="rp-notes" class="cm-notes muted"></pre><pre id="rp-errors" class="cm-errors"></pre><div class="table-wrap"><table><thead><tr><th>Группа</th><th>Угол, °</th><th>Показатели</th><th>Источник</th></tr></thead><tbody id="rp-preview"></tbody></table></div></details>
+      </div></div>
+    </section>
+  </main>
+  <script src="/vendor/plotly-3.3.0.min.js" defer></script>
+  <script src="/app.js" defer></script>
+  <script src="/map-legends.js" defer></script>
+  <script src="/sector-map.js" defer></script>
+  <script src="/chartmap-core.js?v=20261102-5" defer></script>
+  <script src="/chartmap.js?v=20261102-5" defer></script>
+  <script src="/roseplot-core.js?v=20261102-2" defer></script>
+  <script src="/roseplot.js?v=20261102-2" defer></script>
+  <script src="/workspace-tabs.js?v=20261102-5" defer></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+.git
+.env
+.env.*
+.venv
+venv
+__pycache__
+**/__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.tmp
+SAMPLE
+outputs
+build
+dist
+*.egg-info

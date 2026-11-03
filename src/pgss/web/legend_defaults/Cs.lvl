@@ -1,0 +1,14 @@
+LVL3
+'Level Flags LColor LStyle LWidth FVersion FFGColor FBGColor FPattern OffsetX OffsetY ScaleX ScaleY Angle Coverage
+0 0 "Black" "Solid" 0 1 "Faded Green" "White" "Solid" 0 0 1 1 0 0
+2 0 "Black" "Solid" 0 1 "Ghost Green" "White" "Solid" 0 0 1 1 0 0
+5 0 "Black" "Solid" 0 1 "Chalk" "White" "Solid" 0 0 1 1 0 0
+10 0 "Black" "Solid" 0 1 "Light Orange" "White" "Solid" 0 0 1 1 0 0
+20 0 "Black" "Solid" 0 1 "Gold" "White" "Solid" 0 0 1 1 0 0
+30 0 "Black" "Solid" 0 1 "Brown" "White" "Solid" 0 0 1 1 0 0
+40 0 "Black" "Solid" 0 1 "Walnut" "White" "Solid" 0 0 1 1 0 0
+50 0 "Black" "Solid" 0 1 "Ruby Red" "White" "Solid" 0 0 1 1 0 0
+100 0 "Black" "Solid" 0 1 "R153 G0 B0 A153" "White" "Solid" 0 0 1 1 0 0
+200 0 "Black" "Solid" 0 1 "Red" "White" "Solid" 0 0 1 1 0 0
+400 0 "Black" "Solid" 0 1 "Majestic Purple" "White" "Solid" 0 0 1 1 0 0
+800 0 "Black" "Solid" 0 1 "Neon Purple" "White" "Solid" 0 0 1 1 0 0

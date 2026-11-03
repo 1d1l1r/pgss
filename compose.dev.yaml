@@ -1,0 +1,26 @@
+services:
+  api:
+    environment:
+      PYTHONPATH: /app/src
+      PGSS_ORIGIN: http://127.0.0.1:8010
+      PGSS_SECURE_COOKIE: "false"
+      PGSS_STAGING_ROOT: /var/lib/pgss/staging
+      PGSS_BOOTSTRAP_ADMINS: demo@nnc.kz
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: PGSS Demo <pgss@nnc.kz>
+      SMTP_STARTTLS: "false"
+      SMTP_SSL: "false"
+    volumes:
+      - ./src:/app/src:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"

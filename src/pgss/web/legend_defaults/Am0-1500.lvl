@@ -1,0 +1,19 @@
+LVL3
+'Level Flags LColor LStyle LWidth FVersion FFGColor FBGColor FPattern OffsetX OffsetY ScaleX ScaleY Angle Coverage
+0 0 "Black" "Invisible" 0 1 "Ghost Green" "Black" "Solid" 0 0 1 1 0 0
+5 0 "Black" "Invisible" 0 1 "Mint Green" "R15 G15 B15 A255" "Solid" 0 0 1 1 0 0
+7 0 "Black" "Invisible" 0 1 "Army Green" "R31 G31 B31 A255" "Solid" 0 0 1 1 0 0
+9 0 "Black" "Invisible" 0 1 "Avocado Green" "R41 G41 B41 A255" "Solid" 0 0 1 1 0 0
+20 0 "Black" "Invisible" 0 1 "Martian Green" "80% Black" "Solid" 0 0 1 1 0 0
+30 0 "Black" "Invisible" 0 1 "Pale Yellow" "R61 G61 B61 A255" "Solid" 0 0 1 1 0 0
+50 0 "Black" "Invisible" 0 1 "Chalk" "R71 G71 B71 A255" "Solid" 0 0 1 1 0 0
+70 0 "Black" "Invisible" 0 1 "Light Yellow" "R82 G82 B82 A255" "Solid" 0 0 1 1 0 0
+100 0 "Black" "Invisible" 0 1 "Sand" "R92 G92 B92 A255" "Solid" 0 0 1 1 0 0
+150 0 "Black" "Invisible" 0 1 "Peach" "60% Black" "Solid" 0 0 1 1 0 0
+200 0 "Black" "Invisible" 0 1 "Light Orange" "R112 G112 B112 A255" "Solid" 0 0 1 1 0 0
+300 0 "Black" "Invisible" 0 1 "Autumn Orange" "R117 G117 B117 A255" "Solid" 0 0 1 1 0 0
+500 0 "Black" "Invisible" 0 1 "Red" "R118 G118 B118 A255" "Solid" 0 0 1 1 0 0
+700 0 "Black" "Invisible" 0 1 "Brick Red" "R119 G119 B119 A255" "Solid" 0 0 1 1 0 0
+1000 0 "Black" "Invisible" 0 1 "Ruby Red" "R120 G120 B120 A255" "Solid" 0 0 1 1 0 0
+1200 0 "Black" "Invisible" 0 1 "R198 G51 B249 A255" "R121 G121 B121 A255" "Solid" 0 0 1 1 0 0
+1500 0 "Black" "Invisible" 0 1 "Deep Violet" "R122 G122 B122 A255" "Solid" 0 0 1 1 0 0

@@ -1,0 +1,14 @@
+LVL3
+'Level Flags LColor LStyle LWidth FVersion FFGColor FBGColor FPattern OffsetX OffsetY ScaleX ScaleY Angle Coverage
+0 1 "Black" "Invisible" 0 1 "Faded Green" "Black" "Solid" 0 0 1 1 0 0
+5 0 "Black" "Invisible" 0 1 "R179 G230 B179 A255" "R15 G15 B15 A255" "Solid" 0 0 1 1 0 0
+7 0 "Black" "Invisible" 0 1 "Pale Yellow" "R31 G31 B31 A255" "Solid" 0 0 1 1 0 0
+9 0 "Black" "Invisible" 0 1 "Peach" "R41 G41 B41 A255" "Solid" 0 0 1 1 0 0
+20 1 "Black" "Invisible" 0 1 "Gold" "80% Black" "Solid" 0 0 1 1 0 0
+30 0 "Black" "Invisible" 0 1 "Brown" "R61 G61 B61 A255" "Solid" 0 0 1 1 0 0
+50 0 "Black" "Invisible" 0 1 "Walnut" "R71 G71 B71 A255" "Solid" 0 0 1 1 0 0
+70 0 "Black" "Invisible" 0 1 "Ruby Red" "R82 G82 B82 A255" "Solid" 0 0 1 1 0 0
+100 0 "Black" "Invisible" 0 1 "Brick Red" "R92 G92 B92 A255" "Solid" 0 0 1 1 0 0
+150 1 "Black" "Invisible" 0 1 "Red" "60% Black" "Solid" 0 0 1 1 0 0
+200 0 "Black" "Invisible" 0 1 "Majestic Purple" "R112 G112 B112 A255" "Solid" 0 0 1 1 0 0
+300 0 "Black" "Invisible" 0 1 "Neon Purple" "R122 G122 B122 A255" "Solid" 0 0 1 1 0 0
