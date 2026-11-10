@@ -52,7 +52,7 @@
     }catch(error){el('cm-scale-status').textContent=error.message;throw error;}
     finally{scaleSaving=false;scaleButtons();}
   }
-  const settingIds=['metric','render-mode','interpolate','cell-height','divisions','max-gap','scale-mode','palette','preset','title','unit','x-label','y-label','bar-width','height','borders','points','source-mode','site','well','start','step'];
+  const settingIds=['metric','render-mode','interpolate','cell-height','divisions','max-gap','scale-mode','trim-scale','interval-legend','palette','preset','title','unit','x-label','y-label','bar-width','height','borders','points','source-mode','site','well','start','step'];
   function settings(){const result={};for(const id of settingIds){const input=el('cm-'+id);result[id]=input.type==='checkbox'?input.checked:input.value;}result.levels=readLevels();result.selected=selected();return result;}
   function selected(){return Array.from(el('cm-wells').querySelectorAll('input:checked')).map(input=>input.value);}
   function setOptions(select,values,current){select.innerHTML=values.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');if(values.includes(current))select.value=current;}
@@ -133,6 +133,7 @@
     for(const id of settingIds){if(config[id]===undefined)continue;const input=el('cm-'+id);if(input.type==='checkbox')input.checked=!!config[id];else input.value=String(config[id]);}
     const display=core.depthDisplay(config);
     el('cm-render-mode').value=display.mode;el('cm-interpolate').checked=display.interpolate;
+    for(const id of ['trim-scale','interval-legend'])el('cm-'+id).checked=!!config[id];
     el('cm-scale-name').value=catalog.find(p=>p.id===el('cm-preset').value&&p.editable)?.name||'';
     showLevels(config.levels||defaultLevels);el('cm-text').value=data.input_text||'';refreshFiles();refreshData(config);
     el('cm-errors').textContent='';gkStore.setSource(data.source_import_id);toggleInputs();
@@ -165,15 +166,14 @@
     const built=core.build(rows,metric,selected(),{mode,cellHeight:Number(el('cm-cell-height').value),divisions:Number(el('cm-divisions').value),maxGap:Number(el('cm-max-gap').value)});
     const scaleMode=core.effectiveScale(el('cm-scale-mode').value,smooth), levels=readLevels();
     let colorscale=el('cm-palette').value,cmin=Math.min(...built.points.map(p=>p.value)),cmax=Math.max(...built.points.map(p=>p.value));
-    if(cmin===cmax){const pad=Math.max(.01,Math.abs(cmin)*.01);cmin-=pad;cmax+=pad;}
+    if(cmin===cmax&&scaleMode==='auto'){const pad=Math.max(.01,Math.abs(cmin)*.01);cmin-=pad;cmax+=pad;}
     let colorbar={title:{text:escapeHtml(el('cm-unit').value)},thickness:18};
+    let fixed=null;
     if(scaleMode!=='auto'){
-      colorscale=core.levelsScale(levels,scaleMode==='steps');
-      cmin=scaleMode==='steps'?-.5:levels[0].value;cmax=scaleMode==='steps'?levels.length-.5:levels[levels.length-1].value;
-      colorbar={...colorbar,tickmode:'array',tickvals:levels.map((level,i)=>scaleMode==='steps'?i:level.value),
-        ticktext:levels.map((level,i)=>scaleMode==='steps'?(i===levels.length-1?`≥ ${level.value}`:i===0?`< ${levels[1].value}`:`${level.value} – < ${levels[i+1].value}`):String(level.value))};
+      fixed=core.fixedScale(levels,cmax,{stepped:scaleMode==='steps',trim:el('cm-trim-scale').checked,intervalLegend:el('cm-interval-legend').checked});
+      ({colorscale,cmin,cmax}=fixed.axis);colorbar={...colorbar,...fixed.axis.colorbar};
     }
-    const color=value=>scaleMode==='steps'?core.classify(value,levels):value;
+    const color=fixed?.color||(value=>value);
     const bars=built.bars;
     const traces=[{type:'bar',orientation:'v',x:bars.map(b=>b.x),y:bars.map(b=>b.b-b.a),base:bars.map(b=>b.a),width:barWidth,
       marker:{color:bars.map(b=>color(b.value)),coloraxis:'coloraxis',line:{width:!smooth&&el('cm-borders').checked?.6:0,color:'#23382d'}},
@@ -184,14 +184,19 @@
       marker:{size:5,color:visiblePoints.map(p=>color(p.value)),coloraxis:'coloraxis',line:{color:'#17231f',width:1}},
       customdata:visiblePoints.map(p=>[escapeHtml(core.wellLabel(p)),p.value,escapeHtml(p.source),p.line]),
       hovertemplate:'<b>%{customdata[0]}</b><br>Измерено на %{y} см: %{customdata[1]:.4g}<br>%{customdata[2]}:%{customdata[3]}<extra></extra>',showlegend:false});
+    const extraLegend=fixed?.legend;
+    if(extraLegend)traces.push({type:'scatter',mode:'markers',x:[null,null],y:[null,null],
+      marker:{color:[extraLegend.cmin,extraLegend.cmax],coloraxis:'coloraxis2'},hoverinfo:'skip',showlegend:false});
     const height=Number(el('cm-height').value);if(!Number.isFinite(height)||height<350||height>1800)throw Error('Высота графика — от 350 до 1800 px.');
     plot.style.height=height+'px';plot.style.minWidth=Math.max(700,built.wells.length*65)+'px';
     await Plotly.react(plot,traces,{height,barmode:'overlay',paper_bgcolor:'#ffffff',plot_bgcolor:'#f8faf9',
-      margin:{l:80,r:scaleMode==='steps'?160:100,t:65,b:120},
+      margin:{l:80,r:scaleMode==='steps'||extraLegend?160:100,t:65,b:120},
       title:{text:escapeHtml(el('cm-title').value),font:{size:18}},
       xaxis:{title:{text:escapeHtml(el('cm-x-label').value)},tickmode:'array',tickvals:built.wells.map((_,i)=>i),ticktext:built.wells.map(w=>escapeHtml(w.label)),tickangle:-35,range:[-.65,built.wells.length-.35],zeroline:false},
       yaxis:{title:{text:escapeHtml(el('cm-y-label').value)},autorange:'reversed',rangemode:'nonnegative'},
-      coloraxis:{colorscale,cmin,cmax,colorbar},font:{family:'Arial',color:'#17231f'},dragmode:'pan',
+      coloraxis:{colorscale,cmin,cmax,colorbar,showscale:!extraLegend},
+      ...(extraLegend?{coloraxis2:{...extraLegend,colorbar:{...colorbar,...extraLegend.colorbar},showscale:true}}:{}),
+      font:{family:'Arial',color:'#17231f'},dragmode:'pan',
       uirevision:`chartmap:${plotGeneration}:${metric}:${selected().join('|')}`
     },{responsive:true,scrollZoom:true,displaylogo:false,toImageButtonOptions:{format:'png',filename:'PGSS_ChartMap',scale:3}});
     plot.classList.toggle('cm-smooth',smooth);

@@ -76,10 +76,62 @@
   function classify(value, levels) {
     let i=0; while(i+1<levels.length && value>=levels[i+1].value)i++; return i;
   }
+  const rgba = level => [...level.color.slice(1).match(/../g).map(c=>parseInt(c,16)), level.opacity];
+  const cssColor = channels => `rgba(${channels.join(',')})`;
+  function colorAt(value, levels) {
+    const i=classify(value,levels), a=rgba(levels[i]), next=levels[i+1];
+    if(value<=levels[0].value||!next)return a;
+    const t=(value-levels[i].value)/(next.value-levels[i].value), b=rgba(next);
+    return a.map((v,j)=>v+(b[j]-v)*t);
+  }
+  function intervalLabel(levels, i, fromZero=false) {
+    const level=levels[i], next=levels[i+1];
+    if(!next)return `≥ ${level.value}`;
+    if(i===0)return fromZero&&level.value>=0?`0 – < ${next.value}`:`< ${next.value}`;
+    return `${level.value} – < ${next.value}`;
+  }
+  // Cut at an existing upper boundary and retain the transfer function below it.
+  // Merely changing cmax would stretch the palette and recolour every well.
+  function fixedScale(levels, maximum, {stepped=false,trim=false,intervalLegend=false}={}) {
+    const full=levelsScale(levels,stepped);
+    if(!Number.isFinite(maximum))throw Error('Не определён максимум показателя.');
+    const first=levels[0].value, last=levels.at(-1).value;
+    let axis, legend=null;
+    if(stepped){
+      const count=trim?classify(maximum,levels)+1:levels.length;
+      const visible=levels.slice(0,count);
+      axis={colorscale:visible.flatMap((level,i)=>[[i/count,cssColor(rgba(level))],[(i+1)/count,cssColor(rgba(level))]]),
+        cmin:-.5,cmax:count-.5,colorbar:{tickmode:'array',tickvals:visible.map((_,i)=>i),
+          ticktext:visible.map((level,i)=>trim&&i>0&&i===count-1&&i<levels.length-1&&maximum===level.value
+            ?String(level.value):intervalLabel(levels,i,intervalLegend))}};
+    }else{
+      const cut=trim&&maximum<last;
+      const top=cut?levels.find((level,i)=>i>0&&level.value>=maximum).value:last;
+      const stops=levels.filter(level=>level.value<=top);
+      axis={colorscale:cut?stops.map(level=>[(level.value-first)/(top-first),cssColor(rgba(level))]):full,
+        cmin:first,cmax:top,colorbar:{tickmode:'array',tickvals:stops.map(level=>level.value),
+          ticktext:stops.map(level=>String(level.value))}};
+      if(intervalLegend){
+        const bins=[];
+        for(let i=0;i<levels.length;i++){
+          const low=levels[i].value, next=levels[i+1];
+          if(cut&&low>=top&&i>0)break;
+          const upper=next?next.value:low;
+          let label=intervalLabel(levels,i,true);
+          if(cut&&next&&upper===top)label=label.replace(' – < ',' – ≤ ');
+          bins.push({label,a:cssColor(rgba(levels[i])),b:cssColor(colorAt(Math.max(low,upper),levels))});
+        }
+        const n=bins.length;
+        legend={colorscale:bins.flatMap((bin,i)=>[[i/n,bin.a],[(i+1)/n,bin.b]]),
+          cmin:-.5,cmax:n-.5,colorbar:{tickmode:'array',tickvals:bins.map((_,i)=>i),ticktext:bins.map(bin=>bin.label)}};
+      }
+    }
+    return {axis,legend,color:value=>stepped?classify(value,levels):value};
+  }
   function depthDisplay(config) {
     return {mode:config['render-mode']==='intervals'?'intervals':'points',
       interpolate:config.interpolate===undefined?config['render-mode']==='linear':!!config.interpolate};
   }
   const effectiveScale = (mode, interpolate) => interpolate && mode==='steps'?'gradient':mode;
-  window.PGSSDepth = {wellKey, wellLabel, build, validateRows, levelsScale, classify, depthDisplay, effectiveScale};
+  window.PGSSDepth = {wellKey, wellLabel, build, validateRows, levelsScale, classify, fixedScale, depthDisplay, effectiveScale};
 })();

@@ -39,4 +39,60 @@ assert.equal(core.depthDisplay({}).interpolate,false,'opening a discrete project
 assert.equal(core.effectiveScale('steps',true),'gradient','smooth depth also needs continuous color transitions');
 assert.equal(core.effectiveScale('steps',false),'steps','turning off smoothing restores interval colors');
 assert.equal(core.effectiveScale('auto',true),'auto');
+// Colour identity survives trimming, not just the colours of the level anchors.
+const fixedLevels=[{value:0,color:'#99cc99',opacity:.4},{value:5,color:'#e5ffd5',opacity:.7},
+  {value:9,color:'#ff9966',opacity:1},{value:20,color:'#cc9933',opacity:.8},
+  {value:30,color:'#996633',opacity:1},
+  {value:150,color:'#e60000',opacity:1}];
+const sample=(axis,value)=>{
+  const t=Math.max(0,Math.min(1,(value-axis.cmin)/(axis.cmax-axis.cmin)));
+  let i=0;while(i+1<axis.colorscale.length&&axis.colorscale[i+1][0]<=t)i++;
+  const a=axis.colorscale[i],b=axis.colorscale[i+1]||a;
+  const unpack=color=>color.match(/[\d.]+/g).map(Number);
+  const x=unpack(a[1]),y=unpack(b[1]),f=b[0]===a[0]?0:(t-a[0])/(b[0]-a[0]);
+  return x.map((v,j)=>v+(y[j]-v)*f);
+};
+for(const stepped of [false,true]){
+  const full=core.fixedScale(fixedLevels,150,{stepped});
+  for(const maximum of [0,2,5,8.9,9,18.25,20,20.01,150,300]){
+    const cropped=core.fixedScale(fixedLevels,maximum,{stepped,trim:true,intervalLegend:true});
+    for(const value of [-10,0,1,4.9,5,8.9,9,12,20,150].filter(v=>v<=maximum)){
+      const before=sample(full.axis,full.color(value)),after=sample(cropped.axis,cropped.color(value));
+      before.forEach((v,j)=>assert.ok(Math.abs(v-after[j])<1e-8,`colour changed at ${value}, max ${maximum}, stepped ${stepped}`));
+    }
+    assert.ok(cropped.axis.cmax>cropped.axis.cmin,'valid axis even when all measurements are zero');
+  }
+}
+let fixed=core.fixedScale(fixedLevels,18.25,{stepped:true,trim:true,intervalLegend:true});
+assert.deepEqual(Array.from(fixed.axis.colorbar.ticktext),['0 – < 5','5 – < 9','9 – < 20']);
+assert.equal(fixed.axis.cmax,2.5);
+assert.equal(fixed.axis.colorscale.at(-1)[1],'rgba(255,153,102,1)','upper legend colour is orange, not red');
+fixed=core.fixedScale(fixedLevels,20,{stepped:true,trim:true});
+assert.equal(fixed.axis.cmax,3.5,'exact boundary belongs to the next interval');
+assert.equal(fixed.axis.colorbar.ticktext.at(-1),'20','an exact maximum needs no unused interval above it');
+assert.equal(fixed.axis.colorbar.ticktext[0],'< 5','legacy labels stay unchanged unless requested');
+fixed=core.fixedScale(fixedLevels,18.25,{trim:true,intervalLegend:true});
+assert.equal(fixed.axis.cmax,20);
+assert.equal(fixed.axis.colorbar.tickvals.at(-1),20,'cut at a configured boundary, not the observed maximum');
+assert.deepEqual(Array.from(fixed.legend.colorbar.ticktext),['0 – < 5','5 – < 9','9 – ≤ 20']);
+assert.deepEqual(Array.from(sample(fixed.axis,20)),Array.from(sample(fixed.legend,fixed.legend.cmax)),
+  'legend ends in the colour of the configured upper boundary');
+for(const [maximum,top] of [[0,5],[2,5],[5,5],[8.9,9],[9,9],[18.8,20],[20,20],[20.01,30],[30,30],[70,150],[300,150]]){
+  for(const intervalLegend of [false,true]){
+    const cropped=core.fixedScale(fixedLevels,maximum,{trim:true,intervalLegend});
+    assert.equal(cropped.axis.cmax,top,`upper preset boundary for ${maximum}`);
+    assert.ok(Array.from(cropped.axis.colorbar.tickvals).every(value=>fixedLevels.some(level=>level.value===value)),
+      'numeric legend contains configured values only');
+    if(intervalLegend)assert.ok(!cropped.legend.colorbar.ticktext.some(label=>label.includes('18.8')));
+  }
+}
+fixed=core.fixedScale(fixedLevels,20,{trim:true,intervalLegend:true});
+assert.equal(fixed.legend.colorbar.ticktext.at(-1),'9 – ≤ 20','no empty 20–20 band at an exact gradient boundary');
+fixed=core.fixedScale(fixedLevels,200,{trim:true,intervalLegend:true});
+assert.equal(fixed.legend.colorbar.ticktext.at(-1),'≥ 150','preserve overflow interval above the last level');
+fixed=core.fixedScale(fixedLevels,-1,{trim:true,intervalLegend:true});
+assert.equal(fixed.legend.colorscale.length,2);
+const negativeLevels=[{value:-5,color:'#000000',opacity:1},{value:-1,color:'#999999',opacity:1},{value:10,color:'#ffffff',opacity:1}];
+assert.equal(core.fixedScale(negativeLevels,2,{stepped:true,intervalLegend:true}).axis.colorbar.ticktext[0],'< -1');
+assert.throws(()=>core.fixedScale(fixedLevels,NaN),/максимум/);
 console.log('ChartMap: depths, gaps, zeros, negative values, duplicates, explicit last layer, interpolation and colors OK');

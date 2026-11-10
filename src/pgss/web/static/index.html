@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PGSS — импорт и обработка спектров</title>
   <link rel="stylesheet" href="/app.css">
-  <link rel="stylesheet" href="/chartmap.css?v=20261103-1">
+  <link rel="stylesheet" href="/chartmap.css?v=20261110-1">
 </head>
 <body>
   <header>
@@ -317,6 +317,10 @@
             <label>Режим<select id="cm-scale-mode"><option value="auto">Авто по диапазону данных</option><option value="steps">Фиксированные интервалы</option><option value="gradient">Градиент по заданным уровням</option></select></label>
             <label>Автоматическая палитра<select id="cm-palette"><option>Viridis</option><option>Turbo</option><option>Cividis</option><option>YlOrRd</option><option>RdYlGn</option></select></label>
             <div id="cm-scale-editor" class="hidden"><label>Шкала из библиотеки<select id="cm-preset"><option value="legacy">ГК · исходная шкала</option></select></label>
+              <label class="check"><input id="cm-trim-scale" type="checkbox"> Обрезать шкалу по максимуму данных</label>
+              <p class="muted">Верх легенды — ближайшая заданная граница не ниже максимума выбранных скважин: например, 18,8 → 20. Цвета значений сохраняются; в ступенчатом режиме остаётся весь интервал с максимумом.</p>
+              <label class="check"><input id="cm-interval-legend" type="checkbox"> Интервальная легенда: первый интервал от 0</label>
+              <p class="muted">Одинаковые по высоте интервалы и подписи «0–N» доступны и при плавном графике. Переходы цвета между заданными уровнями сохраняются.</p>
               <p class="muted">Границы идут по возрастанию. В ступенчатом режиме каждая строка — нижняя граница интервала, крайние цвета продолжаются за диапазон. Правки сохраняются в проекте; в общую библиотеку — отдельной кнопкой.</p>
               <div class="table-wrap cm-level-scroll"><table class="cm-level-table"><thead><tr><th>Значение</th><th>Цвет</th><th>%</th><th></th></tr></thead><tbody id="cm-levels"></tbody></table></div>
               <button id="cm-add-level" type="button" class="secondary">Добавить уровень</button>
@@ -389,8 +393,8 @@
   <script src="/map-legends.js" defer></script>
   <script src="/sector-map.js" defer></script>
   <script src="/gk-imports.js?v=20261103-1" defer></script>
-  <script src="/chartmap-core.js?v=20261103-1" defer></script>
-  <script src="/chartmap.js?v=20261103-1" defer></script>
+  <script src="/chartmap-core.js?v=20261110-2" defer></script>
+  <script src="/chartmap.js?v=20261110-2" defer></script>
   <script src="/roseplot-core.js?v=20261103-1" defer></script>
   <script src="/roseplot.js?v=20261103-1" defer></script>
   <script src="/admin-users.js?v=20261103-1" defer></script>
