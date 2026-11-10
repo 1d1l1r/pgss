@@ -25,7 +25,7 @@
 .cm-level-table th,.cm-level-table td{padding:4px;font-size:10px}.cm-level-table input{min-width:50px;padding:4px;font-size:12px}.cm-level-table input[type=color]{padding:3px;width:50px}.cm-level-table button{font-size:10px;min-height:32px;padding:4px}
 .cm-chart-scroll{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:10px;margin:16px 0}
 #cm-plot{height:650px;min-width:700px;width:100%}#cm-chart-card:fullscreen{background:white;overflow:auto;padding:24px}
-#cm-plot.cm-smooth .barlayer .point path{shape-rendering:crispEdges}
+#cm-plot.cm-smooth .barlayer .point path,#cm-plot.cm-solid .barlayer .point path{shape-rendering:crispEdges}
 #cm-divisions{padding:0;accent-color:var(--accent)}#cm-divisions-value{font-variant-numeric:tabular-nums}
 #rp-plot{min-width:650px;width:100%;height:480px}#rp-chart-card:fullscreen{background:#fff;overflow:auto;padding:24px}
 #rp-file-list td:nth-child(2)::before{content:'Префикс групп (необязательно)'}#rp-file-list td:nth-child(2){grid-column:1/-1}

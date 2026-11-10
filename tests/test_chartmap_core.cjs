@@ -115,7 +115,7 @@ for(const trim of [false,true])for(const maximum of [-1,0,18.8,20,300])for(const
   assert.deepEqual(JSON.parse(JSON.stringify(solid.axis)),JSON.parse(JSON.stringify(base.axis)),
     'solid legend must not alter the colour transfer function used by the profile');
   assert.equal(solid.color(12),base.color(12));
-  assert.equal(solid.legend.colorbar.ticktext[0],intervalLegend?(trim&&solid.axis.cmax===5?'0 – ≤ 5':'0 – < 5'):'< 5');
+  assert.equal(solid.legend.colorbar.ticktext[0],intervalLegend?'0 – < 5':'< 5');
   for(let i=0;i<solid.legend.colorscale.length;i+=2){
     assert.equal(solid.legend.colorscale[i][1],solid.legend.colorscale[i+1][1],
       'each legend band has a uniform colour, with no gradient');
@@ -126,5 +126,35 @@ for(const trim of [false,true])for(const maximum of [-1,0,18.8,20,300])for(const
 fixed=core.fixedScale(fixedLevels,18.8,{trim:true,intervalLegend:true,discreteLegend:true});
 assert.equal(fixed.axis.cmax,20);
 assert.equal(fixed.legend.colorscale.at(-1)[1],'rgba(255,153,102,1)');
-assert.equal(fixed.legend.colorbar.ticktext.at(-1),'9 – ≤ 20');
+assert.equal(fixed.legend.colorbar.ticktext.at(-1),'9 – < 20');
+const reportedLevels=[0,5,10,20,50].map((value,i)=>({value,color:['#008000','#ffff00','#ff8800','#ff0000','#9900ff'][i],opacity:1}));
+for(const trim of [false,true]){
+  const reported=core.fixedScale(reportedLevels,37,{trim,intervalLegend:true,discreteLegend:true});
+  assert.ok(reported.legend.colorbar.ticktext.includes('20 – < 50'),'37 must retain the whole 20–50 interval');
+  assert.ok(reported.legend.colorscale.some(stop=>stop[1]==='rgba(255,0,0,1)'),'37 must retain the 20–50 colour');
+}
+for(const maximum of [5,10,20,50]){
+  const boundary=core.fixedScale(reportedLevels,maximum,{trim:true,intervalLegend:true,discreteLegend:true});
+  const index=core.classify(maximum,reportedLevels);
+  assert.equal(boundary.legend.colorscale.at(-1)[1],`rgba(${reportedLevels[index].color.slice(1).match(/../g).map(c=>parseInt(c,16)).join(',')},1)`,
+    `the colour assigned to the exact maximum ${maximum} must remain visible in the legend`);
+}
+const solidDisplay=core.depthDisplay({'render-mode':'points',interpolate:true,solid:true});
+assert.equal(solidDisplay.solid,true);assert.equal(solidDisplay.interpolate,false,'solid mode wins over a conflicting saved smoothing flag');
+assert.equal(core.depthDisplay({interpolate:true}).solid,false,'old projects do not acquire the new mode');
+assert.equal(core.effectiveScale('auto',false,true),'steps','solid mode uses the configured classes, not automatic shades');
+assert.equal(core.effectiveScale('gradient',true,true),'steps');
+const solidRows=[row(0,1),row(10,6),row(25,17.98),row(40,37)];
+const solidBars=core.build(solidRows,'CPS',[key],{...options,mode:'intervals',cellHeight:3}).bars;
+assert.deepEqual(Array.from(solidBars,b=>[b.a,b.b]),[[0,10],[10,25],[25,40],[40,43]],'adjacent measurements fill the depth column without gaps');
+assert.deepEqual(Array.from(solidBars,b=>b.value),[1,6,17.98,37],'no interpolation or averaging of values');
+const solidScale=core.fixedScale(reportedLevels,37,{stepped:true,trim:true,intervalLegend:true});
+for(const bar of solidBars){
+  const channels=sample(solidScale.axis,solidScale.color(bar.value));
+  const preset=reportedLevels[core.classify(bar.value,reportedLevels)];
+  assert.deepEqual(Array.from(channels),[...preset.color.slice(1).match(/../g).map(v=>parseInt(v,16)),1],
+    'every solid profile colour is an exact colour from its legend');
+}
+const solidGap=core.build([row(0,1),row(10,null),row(20,5)],'CPS',[key],{...options,mode:'intervals'});
+assert.deepEqual(Array.from(solidGap.bars,b=>[b.a,b.b]),[[0,10],[20,25]],'a genuine missing value retains its own empty interval');
 console.log('ChartMap: depths, gaps, zeros, negative values, duplicates, explicit last layer, interpolation and colors OK');

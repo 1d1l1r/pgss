@@ -52,7 +52,7 @@
     }catch(error){el('cm-scale-status').textContent=error.message;throw error;}
     finally{scaleSaving=false;scaleButtons();}
   }
-  const settingIds=['metric','render-mode','interpolate','cell-height','divisions','max-gap','scale-mode','trim-scale','interval-legend','discrete-legend','palette','preset','title','unit','x-label','y-label','bar-width','height','borders','points','source-mode','site','well','start','step'];
+  const settingIds=['metric','render-mode','interpolate','solid','cell-height','divisions','max-gap','scale-mode','trim-scale','interval-legend','discrete-legend','palette','preset','title','unit','x-label','y-label','bar-width','height','borders','points','source-mode','site','well','start','step'];
   function settings(){const result={};for(const id of settingIds){const input=el('cm-'+id);result[id]=input.type==='checkbox'?input.checked:input.value;}result.levels=readLevels();result.selected=selected();return result;}
   function selected(){return Array.from(el('cm-wells').querySelectorAll('input:checked')).map(input=>input.value);}
   function setOptions(select,values,current){select.innerHTML=values.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');if(values.includes(current))select.value=current;}
@@ -134,6 +134,7 @@
     for(const id of settingIds){if(config[id]===undefined)continue;const input=el('cm-'+id);if(input.type==='checkbox')input.checked=!!config[id];else input.value=String(config[id]);}
     const display=core.depthDisplay(config);
     el('cm-render-mode').value=display.mode;el('cm-interpolate').checked=display.interpolate;
+    el('cm-solid').checked=display.solid;
     for(const id of ['trim-scale','interval-legend','discrete-legend'])el('cm-'+id).checked=!!config[id];
     el('cm-scale-name').value=catalog.find(p=>p.id===el('cm-preset').value&&p.editable)?.name||'';
     showLevels(config.levels||defaultLevels);el('cm-text').value=data.input_text||'';refreshFiles();refreshData(config);
@@ -147,12 +148,15 @@
   }
   function toggleInputs(){
     el('cm-column-fields').classList.toggle('hidden',el('cm-source-mode').value!=='column');
+    const solid=el('cm-solid').checked;
+    if(solid)el('cm-scale-mode').value='steps';
+    el('cm-scale-mode').disabled=solid;el('cm-palette').disabled=solid;
     el('cm-scale-editor').classList.toggle('hidden',el('cm-scale-mode').value==='auto');
     const smooth=el('cm-interpolate').checked;
     el('cm-linear-fields').classList.toggle('hidden',!smooth);
-    el('cm-render-mode').disabled=smooth;el('cm-cell-height').disabled=smooth;
-    el('cm-borders').disabled=smooth;
-    el('cm-discrete-legend').disabled=core.effectiveScale(el('cm-scale-mode').value,smooth)!=='gradient';
+    el('cm-render-mode').disabled=smooth||solid;el('cm-cell-height').disabled=smooth;
+    el('cm-borders').disabled=smooth||solid;
+    el('cm-discrete-legend').disabled=core.effectiveScale(el('cm-scale-mode').value,smooth,solid)!=='gradient';
     el('cm-divisions-value').textContent=el('cm-divisions').value;
     scaleButtons();
     syncDataControls();
@@ -162,11 +166,11 @@
   async function draw(){try{await renderChart();}catch(error){ready=false;Plotly.purge(plot);el('cm-drawing-note').textContent='График не построен. Исправьте замечание ниже.';throw error;}}
   async function renderChart(){
     if(!rows.length){ready=false;Plotly.purge(plot);el('cm-drawing-note').textContent='Загрузите данные, чтобы построить профили.';return;}
-    ready=false;const metric=el('cm-metric').value, smooth=el('cm-interpolate').checked, mode=smooth?'linear':el('cm-render-mode').value;
+    ready=false;const metric=el('cm-metric').value, solid=el('cm-solid').checked, smooth=!solid&&el('cm-interpolate').checked, mode=solid?'intervals':smooth?'linear':el('cm-render-mode').value;
     if(!['points','intervals','linear'].includes(mode))throw Error('Выберите представление глубины.');
     const barWidth=Number(el('cm-bar-width').value);if(!(barWidth>=.1&&barWidth<=1))throw Error('Ширина колонки — от 0,1 до 1.');
     const built=core.build(rows,metric,selected(),{mode,cellHeight:Number(el('cm-cell-height').value),divisions:Number(el('cm-divisions').value),maxGap:Number(el('cm-max-gap').value)});
-    const scaleMode=core.effectiveScale(el('cm-scale-mode').value,smooth), levels=readLevels();
+    const scaleMode=core.effectiveScale(el('cm-scale-mode').value,smooth,solid), levels=readLevels();
     let colorscale=el('cm-palette').value,cmin=Math.min(...built.points.map(p=>p.value)),cmax=Math.max(...built.points.map(p=>p.value));
     if(cmin===cmax&&scaleMode==='auto'){const pad=Math.max(.01,Math.abs(cmin)*.01);cmin-=pad;cmax+=pad;}
     let colorbar={title:{text:escapeHtml(el('cm-unit').value)},thickness:18};
@@ -178,7 +182,7 @@
     const color=fixed?.color||(value=>value);
     const bars=built.bars;
     const traces=[{type:'bar',orientation:'v',x:bars.map(b=>b.x),y:bars.map(b=>b.b-b.a),base:bars.map(b=>b.a),width:barWidth,
-      marker:{color:bars.map(b=>color(b.value)),coloraxis:'coloraxis',line:{width:!smooth&&el('cm-borders').checked?.6:0,color:'#23382d'}},
+      marker:{color:bars.map(b=>color(b.value)),coloraxis:'coloraxis',line:{width:!smooth&&!solid&&el('cm-borders').checked?.6:0,color:'#23382d'}},
       customdata:bars.map(b=>[escapeHtml(b.label),b.a,b.b,b.value,escapeHtml(b.source),b.interpolated?'Интерполяция':'Исходное значение']),
       hovertemplate:'<b>%{customdata[0]}</b><br>%{customdata[5]}: %{customdata[3]:.4g}<br>Ячейка %{customdata[1]:.3f}–%{customdata[2]:.3f} см<br>%{customdata[4]}<extra></extra>',showlegend:false}];
     const visiblePoints=el('cm-points').checked?built.points:built.points.filter(p=>p.isolated);
@@ -202,7 +206,8 @@
       uirevision:`chartmap:${plotGeneration}:${metric}:${selected().join('|')}`
     },{responsive:true,scrollZoom:true,displaylogo:false,toImageButtonOptions:{format:'png',filename:'PGSS_ChartMap',scale:3}});
     plot.classList.toggle('cm-smooth',smooth);
-    ready=true;el('cm-drawing-note').textContent=mode==='linear'?'Линейная интерполяция только между пригодными соседними точками, без продолжения за крайние измерения. Пропуски и большие разрывы не соединяются; изолированные измерения показаны точками. Все исходные значения доступны в предпросмотре и по чекбоксу точек.':mode==='points'?'Цветные ячейки показывают измерения на заданных глубинах. Их высота — настройка отображения, а не установленная толщина слоя.':`Каждое значение показано от своей глубины до следующей. Последний слой: ${el('cm-cell-height').value} см — задано вручную.`;
+    plot.classList.toggle('cm-solid',solid);
+    ready=true;el('cm-drawing-note').textContent=solid?`Сплошные цветовые интервалы: каждое измерение показано от своей глубины до следующей, строго цветом заданного интервала шкалы. Исходные значения не усредняются. Последний слой: ${el('cm-cell-height').value} см — параметр отображения.`:mode==='linear'?'Линейная интерполяция только между пригодными соседними точками, без продолжения за крайние измерения. Пропуски и большие разрывы не соединяются; изолированные измерения показаны точками. Все исходные значения доступны в предпросмотре и по чекбоксу точек.':mode==='points'?'Цветные ячейки показывают измерения на заданных глубинах. Их высота — настройка отображения, а не установленная толщина слоя.':`Каждое значение показано от своей глубины до следующей. Последний слой: ${el('cm-cell-height').value} см — задано вручную.`;
   }
   function run(action){return async()=>{try{await action();}catch(error){msg(error.message,true);}};}
   el('cm-upload').addEventListener('click',()=>el('cm-files').click());
@@ -211,7 +216,7 @@
   el('cm-file-list').addEventListener('click',event=>{const button=event.target.closest('[data-remove-file]');if(!button)return;files.splice(Number(button.dataset.removeFile),1);useFiles();refreshFiles();run(draw)();});
   el('cm-parse').addEventListener('click',run(parse));
   el('cm-draw').addEventListener('click',run(draw));
-  for(const id of settingIds.filter(id=>id!=='preset'))el('cm-'+id).addEventListener('change',()=>{markDirty();toggleInputs();if(!['source-mode','site','well','start','step'].includes(id))run(draw)();});
+  for(const id of settingIds.filter(id=>id!=='preset'))el('cm-'+id).addEventListener('change',()=>{if(id==='solid'&&el('cm-solid').checked)el('cm-interpolate').checked=false;if(id==='interpolate'&&el('cm-interpolate').checked)el('cm-solid').checked=false;markDirty();toggleInputs();if(!['source-mode','site','well','start','step'].includes(id))run(draw)();});
   el('cm-divisions').addEventListener('input',()=>{el('cm-divisions-value').textContent=el('cm-divisions').value;});
   el('cm-text').addEventListener('input',()=>{inputDirty=true;markDirty();});el('cm-project-title').addEventListener('input',markDirty);
   el('cm-wells').addEventListener('change',()=>{markDirty();run(draw)();});

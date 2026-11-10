@@ -117,7 +117,12 @@
       axis={colorscale:cut?stops.map(level=>[(level.value-first)/(top-first),cssColor(rgba(level))]):full,
         cmin:first,cmax:top,colorbar:{tickmode:'array',tickvals:stops.map(level=>level.value),
           ticktext:stops.map(level=>String(level.value))}};
-      if(intervalLegend||discreteLegend){
+      if(discreteLegend){
+        // A discrete legend uses the same interval membership as a discrete
+        // profile. In particular, a value exactly on a boundary belongs to
+        // the interval starting there; the continuous cut must not remove it.
+        legend=fixedScale(levels,maximum,{stepped:true,trim,intervalLegend}).axis;
+      }else if(intervalLegend){
         const bins=[];
         for(let i=0;i<levels.length;i++){
           const low=levels[i].value, next=levels[i+1];
@@ -126,7 +131,7 @@
           let label=intervalLabel(levels,i,intervalLegend);
           if(cut&&next&&upper===top)label=label.replace(' – < ',' – ≤ ');
           const a=cssColor(rgba(levels[i]));
-          bins.push({label,a,b:discreteLegend?a:cssColor(colorAt(Math.max(low,upper),levels))});
+          bins.push({label,a,b:cssColor(colorAt(Math.max(low,upper),levels))});
         }
         const n=bins.length;
         legend={colorscale:bins.flatMap((bin,i)=>[[i/n,bin.a],[(i+1)/n,bin.b]]),
@@ -136,9 +141,10 @@
     return {axis,legend,color:value=>stepped?classify(value,levels):value};
   }
   function depthDisplay(config) {
-    return {mode:config['render-mode']==='intervals'?'intervals':'points',
-      interpolate:config.interpolate===undefined?config['render-mode']==='linear':!!config.interpolate};
+    const solid=!!config.solid;
+    return {mode:config['render-mode']==='intervals'?'intervals':'points',solid,
+      interpolate:!solid&&(config.interpolate===undefined?config['render-mode']==='linear':!!config.interpolate)};
   }
-  const effectiveScale = (mode, interpolate) => interpolate && mode==='steps'?'gradient':mode;
+  const effectiveScale = (mode, interpolate, solid=false) => solid?'steps':interpolate && mode==='steps'?'gradient':mode;
   window.PGSSDepth = {wellKey, wellLabel, fileRows, metricRows, build, validateRows, levelsScale, classify, fixedScale, depthDisplay, effectiveScale};
 })();

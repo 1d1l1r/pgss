@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PGSS — импорт и обработка спектров</title>
   <link rel="stylesheet" href="/app.css">
-  <link rel="stylesheet" href="/chartmap.css?v=20261110-3">
+  <link rel="stylesheet" href="/chartmap.css?v=20261110-6">
 </head>
 <body>
   <header>
@@ -309,6 +309,8 @@
             <label>Представление глубины<select id="cm-render-mode"><option value="points">Точки измерений</option><option value="intervals">От глубины до следующей</option></select></label>
             <label>Высота ячейки / последнего слоя, см<input id="cm-cell-height" type="number" min="0.001" max="1000000" step="any" value="5"></label>
             <label class="check"><input id="cm-interpolate" type="checkbox"> Плавный градиент по глубине</label>
+            <label class="check"><input id="cm-solid" type="checkbox"> Сплошные цветовые интервалы</label>
+            <p class="muted">Без полос между соседними измерениями и без промежуточных оттенков: каждый участок — цвет из заданной шкалы. Включение отключает плавный градиент. Пустые значения остаются пропусками.</p>
             <div id="cm-linear-fields" class="hidden"><label>Плавность / детализация: <output id="cm-divisions-value" for="cm-divisions">20</output><input id="cm-divisions" type="range" min="1" max="100" value="20"></label><p class="muted">Число цветовых переходов между измерениями. Линейная интерполяция; исходные значения не меняются. Для плавности цвета переходят между уровнями шкалы.</p><label>Максимальный разрыв для интерполяции, см<input id="cm-max-gap" type="number" min="0.001" step="any" value="20"></label></div>
             <label class="check"><input id="cm-points" type="checkbox"> Показывать точки измерений</label>
           </div>
@@ -395,8 +397,8 @@
   <script src="/map-legends.js" defer></script>
   <script src="/sector-map.js" defer></script>
   <script src="/gk-imports.js?v=20261110-3" defer></script>
-  <script src="/chartmap-core.js?v=20261110-4" defer></script>
-  <script src="/chartmap.js?v=20261110-4" defer></script>
+  <script src="/chartmap-core.js?v=20261110-6" defer></script>
+  <script src="/chartmap.js?v=20261110-6" defer></script>
   <script src="/roseplot-core.js?v=20261103-1" defer></script>
   <script src="/roseplot.js?v=20261103-1" defer></script>
   <script src="/admin-users.js?v=20261103-1" defer></script>
