@@ -67,9 +67,9 @@
     el('cm-notes').textContent=Array.from(new Set(notes)).join('\n');
     el('cm-preview-note').textContent=rows.length>100?`Первые 100 строк из ${rows.length}. В график и проект входят все строки.`:'';
   }
-  function refreshFiles(){el('cm-file-list').innerHTML=files.map((file,i)=>`<tr><td>${escapeHtml(file.name)}<br><small>${file.rows.length} строк</small></td><td><input data-file="${i}" data-field="site" value="${escapeHtml(file.site)}" aria-label="Объект файла"></td><td><input data-file="${i}" data-field="well" value="${escapeHtml(file.well)}" aria-label="Скважина файла"></td><td><button type="button" class="secondary" data-remove-file="${i}">Исключить</button></td></tr>`).join('');}
+  function refreshFiles(){el('cm-file-list').innerHTML=files.map((file,i)=>`<tr><td>${escapeHtml(file.name)}<br><small>${file.rows.length} строк</small></td><td><input data-file="${i}" data-field="site" value="${escapeHtml(file.site??'')}" placeholder="Из таблицы" aria-label="Объект файла"></td><td><input data-file="${i}" data-field="well" value="${escapeHtml(file.well??'')}" placeholder="Из таблицы" aria-label="Скважина файла"></td>${file.metric!==undefined?`<td class="cm-file-metric"><label>Показатель<input data-file="${i}" data-field="metric" value="${escapeHtml(file.metric)}" maxlength="100" aria-label="Показатель файла"></label></td>`:''}<td><button type="button" class="secondary" data-remove-file="${i}">Исключить</button></td></tr>`).join('');}
   function filesFromRows(){const groups=new Map();for(const item of rows){const key=JSON.stringify([item.source,item.site,item.well]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}return Array.from(groups.values(),group=>({name:group[0].source,site:group[0].site,well:group[0].well,rows:group,notes}));}
-  function useFiles(){rows=files.flatMap(file=>file.rows.map(row=>({...row,site:file.site,well:file.well})));notes=files.flatMap(file=>file.notes);markDirty();refreshData();gkStore.localChanged();}
+  function useFiles(){rows=files.flatMap(file=>core.fileRows(file));notes=files.flatMap(file=>file.notes);markDirty();refreshData();gkStore.localChanged();}
   async function uploadFiles(list){
     if(gkStore.sourceId)throw Error('Исходные данные уже сохранены. Создайте новый проект для нового импорта.');
     if(list.length>100)throw Error('Выберите не более 100 файлов за раз.');
@@ -88,7 +88,8 @@
           if(token!==activeRequest)return;
           if(loaded.reduce((sum,x)=>sum+x.rows.length,rows.length)+result.rows.length>10000)throw Error('Лимит проекта 10000 измерений.');
           const name=file.name.replace(/\.[^.]+$/,''), split=name.lastIndexOf('_');
-          loaded.push({raw:file,name:file.name,rows:result.rows,notes:[...result.notes,...result.errors.slice(0,30).map(e=>`${e.source}:${e.line}: ${e.message}`)],site:split<0?'':name.slice(0,split),well:split<0?name:name.slice(split+1)});
+          const metadata=result.file_metadata||{site:split<0?'':name.slice(0,split),well:split<0?name:name.slice(split+1)};
+          loaded.push({raw:file,name:file.name,rows:result.rows,notes:[...result.notes,...result.errors.slice(0,30).map(e=>`${e.source}:${e.line}: ${e.message}`)],...metadata});
           errors.push(...result.errors.map(e=>`${e.source}:${e.line}: ${e.message}`));
         }catch(error){const warning=`${file.name}: ${error.message}`;errors.push(warning);loaded.push({raw:file,name:file.name,rows:[],notes:[warning],site:'',well:file.name.replace(/\.[^.]+$/,'')||file.name});}
       }
@@ -205,7 +206,7 @@
   function run(action){return async()=>{try{await action();}catch(error){msg(error.message,true);}};}
   el('cm-upload').addEventListener('click',()=>el('cm-files').click());
   el('cm-files').addEventListener('change',run(()=>uploadFiles(Array.from(el('cm-files').files))));
-  el('cm-file-list').addEventListener('change',event=>{const input=event.target;if(!input.dataset.field)return;files[Number(input.dataset.file)][input.dataset.field]=input.value;useFiles();run(draw)();});
+  el('cm-file-list').addEventListener('change',event=>{const input=event.target;if(!input.dataset.field)return;run(async()=>{files[Number(input.dataset.file)][input.dataset.field]=input.value;useFiles();await draw();})();});
   el('cm-file-list').addEventListener('click',event=>{const button=event.target.closest('[data-remove-file]');if(!button)return;files.splice(Number(button.dataset.removeFile),1);useFiles();refreshFiles();run(draw)();});
   el('cm-parse').addEventListener('click',run(parse));
   el('cm-draw').addEventListener('click',run(draw));
@@ -230,7 +231,7 @@
   el('cm-new').addEventListener('click',()=>{if(dirty&&!confirm('Очистить несохранённый проект?'))return;gkStore.detach();activeRequest++;rows=[];files=[];notes=[];projectId=null;revision=0;dirty=false;inputDirty=false;plotGeneration++;ready=false;el('cm-text').value='';el('cm-errors').textContent='';el('cm-project-title').value='';refreshFiles();refreshData();Plotly.purge(plot);el('cm-project-state').textContent='Новый проект';msg('Создан пустой проект.');});
   el('cm-json').addEventListener('click',run(()=>download(JSON.stringify({format:'PGSS-ChartMap-1',...body()},null,2),'PGSS_ChartMap.json','application/json')));
   el('cm-json-file').addEventListener('change',run(async()=>{const file=el('cm-json-file').files[0];if(!file)return;if(file.size>5*1024*1024)throw Error('Проект больше 5 МБ.');const data=JSON.parse(await file.text());if(data.format!=='PGSS-ChartMap-1')throw Error('Это не проект PGSS ChartMap.');if(dirty&&!confirm('Заменить несохранённые данные проектом из файла?'))return;applyDocument({...data,source_import_id:null});projectId=null;revision=0;el('cm-project-title').value=data.title||'';markDirty();plotGeneration++;await draw();}));
-  el('cm-csv').addEventListener('click',run(()=>{if(!rows.length)throw Error('Сначала загрузите данные.');const metric=el('cm-metric').value;const cell=v=>typeof v==='number'?String(v):`"${String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`;const data=[['Объект','Скважина','Глубина_см',metric,'Источник','Строка'],...rows.filter(r=>selected().includes(core.wellKey(r))).map(r=>[r.site,r.well,r.depth,r.values[metric],r.source,r.line])];download('\ufeff'+data.map(r=>r.map(cell).join(';')).join('\r\n'),'PGSS_ChartMap_data.csv','text/csv;charset=utf-8');}));
+  el('cm-csv').addEventListener('click',run(()=>{if(!rows.length)throw Error('Сначала загрузите данные.');const metric=el('cm-metric').value;const cell=v=>typeof v==='number'?String(v):`"${String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`;const data=[['Объект','Скважина','Глубина_см',metric,'Источник','Строка'],...core.metricRows(rows,metric,selected()).map(r=>[r.site,r.well,r.depth,r.values[metric],r.source,r.line])];download('\ufeff'+data.map(r=>r.map(cell).join(';')).join('\r\n'),'PGSS_ChartMap_data.csv','text/csv;charset=utf-8');}));
   for(const format of ['png','svg'])el('cm-'+format).addEventListener('click',run(async()=>{if(!ready)throw Error('Сначала постройте график.');await Plotly.downloadImage(plot,{format,filename:'PGSS_ChartMap',scale:3});}));
   el('cm-reset').addEventListener('click',run(async()=>{plotGeneration++;await draw();}));
   el('cm-fullscreen').addEventListener('click',run(async()=>{const panel=el('cm-chart-card');if(document.fullscreenElement===panel)await document.exitFullscreen();else await panel.requestFullscreen();}));

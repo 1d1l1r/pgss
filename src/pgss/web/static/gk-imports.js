@@ -10,7 +10,7 @@
     const run=action=>async()=>{try{await action();}catch(error){msg(error.message,true);}};
     function sync(){el('access').textContent=canManage()?'Доступ: управление':'Доступ: только чтение';for(const name of ['title','site','date','comment'])el(name).disabled=!canManage()||!!sourceId||saving;el('save').disabled=!canManage()||!!sourceId||saving;options.onStateChange?.();}
     function displaySource(){
-      el('source').textContent=sourceId?(item?`Импорт: ${item.title} · ${item.site_name} · ${item.measurement_date||'дата не указана'} · ${item.author||''}. Исходные данные зафиксированы.`:'Открываем паспорт импорта…'):'Импорт в БД ещё не выбран. Старые проекты содержат строки, но могут не содержать исходные Excel-файлы.';
+      el('source').textContent=sourceId?(item?`Импорт: ${item.title} · ${item.site_name} · ${item.measurement_date||'дата не указана'} · ${item.author||''}. Исходные данные зафиксированы.`:'Открываем паспорт импорта…'):'Импорт в БД ещё не выбран. Старые проекты содержат строки, но могут не содержать исходные файлы.';
       el('files').innerHTML=item?.files.map(file=>`<details><summary>${escapeHtml(file.filename)} · ${file.row_count} строк${file.excluded?' · исключён из графика':''}${file.error_count?' · замечаний '+file.error_count:''}</summary><p class="muted">${file.byte_size} байт · SHA-256: <span class="gk-digest">${escapeHtml(file.sha256)}</span><br>${escapeHtml(file.parser_version)}</p><a href="/api/gk/${kind}/imports/${item.id}/files/${file.id}">Скачать оригинал</a>${file.errors.length?'<pre class="cm-errors">'+escapeHtml(file.errors.map(e=>`Строка ${e.line}: ${e.message}`).join('\n'))+'</pre>':''}</details>`).join('')||'';
     }
     function fillPassport(){el('title').value=item?.title||'';el('site').value=item?.site_name||'';el('date').value=item?.measurement_date||'';el('comment').value=item?.comment||'';}
@@ -22,13 +22,13 @@
       if(saving||sourceId)return;
       const title=el('title').value.trim(),site=el('site').value.trim();if(!title||!site)throw Error('Укажите название набора и объект съёмки.');
       const local=getFiles(),manual=local.length?null:getManualInput();
-      if(local.some(file=>!file.raw))throw Error('В проекте нет исходных байтов файлов. Создайте новый импорт из оригинальных Excel.');
-      if(!local.length&&!manual?.text?.trim())throw Error('Сначала добавьте Excel-файлы или примените ручную вставку.');
+      if(local.some(file=>!file.raw))throw Error('В проекте нет исходных байтов файлов. Создайте новый импорт из оригинальных файлов.');
+      if(!local.length&&!manual?.text?.trim())throw Error('Сначала добавьте файлы или примените ручную вставку.');
       if(local.length>100||local.some(file=>file.raw.size>10*1024*1024)||local.reduce((sum,f)=>sum+f.raw.size,0)>100*1024*1024)throw Error('Лимит: до 100 файлов, 10 МиБ на файл и 100 МиБ на набор. Исключите лишние файлы.');
-      const metadata={title,site_name:site,measurement_date:el('date').value||null,comment:el('comment').value,manual_input:manual,overrides:local.map(file=>kind==='chartmap'?{site:file.site,well:file.well}:{prefix:file.prefix||''})};
+      const metadata={title,site_name:site,measurement_date:el('date').value||null,comment:el('comment').value,manual_input:manual,overrides:local.map(file=>kind==='chartmap'?{site:file.site,well:file.well,...(file.metric!==undefined?{metric:file.metric}:{})}:{prefix:file.prefix||''})};
       const body=new FormData();body.append('metadata',JSON.stringify(metadata));for(const file of local)body.append('files',file.raw,file.raw.name);
       const version=getVersion(),token=sequence;saving=true;sync();msg('Сохраняем оригиналы и проверяем данные…');
-      try{const data=await api(`/api/gk/${kind}/imports`,{method:'POST',body});if(getVersion()===version&&sequence===token){sequence++;sourceId=data.id;item=data;fillPassport();displaySource();sync();await onOpen(data);msg(`Импорт сохранён: ${data.files.length} файлов, ${data.document.rows.length} строк. Исходные Excel теперь можно открывать из БД.`);}else msg('Импорт сохранён в БД. Локальные правки оставлены; набор доступен в библиотеке.');page=1;await refresh();}
+      try{const data=await api(`/api/gk/${kind}/imports`,{method:'POST',body});if(getVersion()===version&&sequence===token){sequence++;sourceId=data.id;item=data;fillPassport();displaySource();sync();await onOpen(data);msg(`Импорт сохранён: ${data.files.length} файлов, ${data.document.rows.length} строк. Исходные файлы теперь можно открывать из БД.`);}else msg('Импорт сохранён в БД. Локальные правки оставлены; набор доступен в библиотеке.');page=1;await refresh();}
       finally{saving=false;sync();}
     }
     el('save').addEventListener('click',run(save));el('find').addEventListener('click',run(async()=>{page=1;await refresh();}));

@@ -39,6 +39,20 @@ assert.equal(core.depthDisplay({}).interpolate,false,'opening a discrete project
 assert.equal(core.effectiveScale('steps',true),'gradient','smooth depth also needs continuous color transitions');
 assert.equal(core.effectiveScale('steps',false),'steps','turning off smoothing restores interval colors');
 assert.equal(core.effectiveScale('auto',true),'auto');
+const amRows=[row(0,10),row(5,null),row(10,30)].map(r=>({...r,values:{CPS_Am:r.values.CPS}}));
+const csRows=[row(0,2),row(5,3),row(10,4)].map(r=>({...r,values:{CPS_Cs:r.values.CPS},source:'other.docx'}));
+const mixed=[...amRows,...csRows];
+result=core.build(mixed,'CPS_Cs',[key],{...options,mode:'linear'});
+assert.equal(result.bars.length,4,'separate nuclides at the same depth are not duplicate measurements');
+result=core.build(mixed,'CPS_Am',[key],{...options,mode:'linear'});
+assert.equal(result.bars.length,0,'the other nuclide must not fill the explicit Am gap');
+assert.equal(core.metricRows(mixed,'CPS_Cs',[key]).length,3,'CSV includes only the selected metric sources');
+const renamed=core.fileRows({rows:amRows,site:'Manual',well:'9',metric:'Am-241'});
+assert.equal(renamed[0].site,'Manual');assert.equal(renamed[0].well,'9');
+assert.equal(renamed[0].values['Am-241'],10);assert.equal(renamed[1].values['Am-241'],null);
+assert.equal(amRows[0].site,'S');assert.ok(Object.hasOwn(amRows[0].values,'CPS_Am'),'retain original parsed source');
+assert.equal(core.fileRows({rows:amRows,site:null,well:null})[0].well,'1','multiple-well files retain per-row names');
+assert.throws(()=>core.fileRows({rows:amRows,metric:' '}),/показатель/);
 // Colour identity survives trimming, not just the colours of the level anchors.
 const fixedLevels=[{value:0,color:'#99cc99',opacity:.4},{value:5,color:'#e5ffd5',opacity:.7},
   {value:9,color:'#ff9966',opacity:1},{value:20,color:'#cc9933',opacity:.8},

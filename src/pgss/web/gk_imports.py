@@ -18,13 +18,14 @@ from pgss.web.models import AppUser, GKImportBatch, GKRawFile
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_BATCH_BYTES = 100 * 1024 * 1024
-PARSER_VERSION = "gk-import-1.0"
+PARSER_VERSION = "gk-import-1.1"
 
 
 class FileOverride(BaseModel):
     site: str | None = Field(default=None, max_length=150)
     well: str | None = Field(default=None, min_length=1, max_length=150)
     prefix: str = Field(default="", max_length=100)
+    metric: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 class ImportInput(BaseModel):
@@ -44,7 +45,9 @@ def _parse(kind, content, filename, manual_input=None):
         ).model_validate(manual_input)
         return parser.parse_text(payload)
     try:
-        return parser.parse_excel(content, filename)
+        return (chartmap.parse_file if kind == "chartmap" else parser.parse_excel)(
+            content, filename
+        )
     except HTTPException as exc:
         return {
             "rows": [],
@@ -58,7 +61,7 @@ def store_import(db, kind, actor_id, metadata: ImportInput, files):
     if not metadata.title.strip() or not metadata.site_name.strip():
         raise HTTPException(422, "Укажите название набора и объект съёмки.")
     if len(files) > 100 or files and metadata.manual_input is not None:
-        raise HTTPException(422, "Выберите до 100 Excel-файлов или одну ручную вставку.")
+        raise HTTPException(422, "Выберите до 100 файлов или одну ручную вставку.")
     if not files and metadata.manual_input is None:
         raise HTTPException(422, "Для импорта нужны исходные файлы или ручная вставка.")
     if metadata.overrides and len(metadata.overrides) != len(files):
@@ -112,6 +115,12 @@ def store_import(db, kind, actor_id, metadata: ImportInput, files):
                     row["site"] = override.site.strip()
                 if override.well is not None:
                     row["well"] = override.well.strip()
+                if override.metric is not None:
+                    if not override.metric.strip() or len(row["values"]) != 1:
+                        raise HTTPException(
+                            422, "Переименование показателя доступно для файла с одним показателем."
+                        )
+                    row["values"] = {override.metric.strip(): next(iter(row["values"].values()))}
                 chartmap.DepthRow.model_validate(row)
             else:
                 if override.prefix.strip():

@@ -882,10 +882,10 @@ def create_app(settings: Settings | None = None, *, create_schema: bool = False)
         content = await file.read(10 * 1024 * 1024 + 1)
         await file.close()
         if len(content) > 10 * 1024 * 1024:
-            raise HTTPException(413, "Максимальный размер Excel — 10 МБ.")
+            raise HTTPException(413, "Максимальный размер файла — 10 МБ.")
         # File readers are CPU work and must not block the async event loop.
         filename = Path((file.filename or "data.xls").replace("\\", "/")).name[:150]
-        return await run_in_threadpool(chartmap.parse_excel, content, filename)
+        return await run_in_threadpool(chartmap.parse_file, content, filename)
 
     @app.get("/api/chartmap/projects")
     def chartmap_projects(

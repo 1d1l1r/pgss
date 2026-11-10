@@ -21,6 +21,7 @@
 .cm-file-table thead{display:none}.cm-file-table tbody{display:block}.cm-file-table tr{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0;padding:10px 0;border-bottom:1px solid var(--line)}
 .cm-file-table td{border:0;padding:0;min-width:0}.cm-file-table td:first-child,.cm-file-table td:last-child{grid-column:1/-1}.cm-file-table input{width:100%;min-width:0}
 .cm-file-table td:nth-child(2)::before{content:'Объект';display:block;color:var(--muted);margin-bottom:4px}.cm-file-table td:nth-child(3)::before{content:'Скважина';display:block;color:var(--muted);margin-bottom:4px}
+.cm-file-table .cm-file-metric{grid-column:1/-1}.cm-file-metric label{margin:0}
 .cm-level-table th,.cm-level-table td{padding:4px;font-size:10px}.cm-level-table input{min-width:50px;padding:4px;font-size:12px}.cm-level-table input[type=color]{padding:3px;width:50px}.cm-level-table button{font-size:10px;min-height:32px;padding:4px}
 .cm-chart-scroll{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:10px;margin:16px 0}
 #cm-plot{height:650px;min-width:700px;width:100%}#cm-chart-card:fullscreen{background:white;overflow:auto;padding:24px}

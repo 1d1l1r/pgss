@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pytest
 import xlsxwriter
 from fastapi.testclient import TestClient
+from test_docx_import import docx
 
 from pgss.web.app import create_app
 from pgss.web.config import Settings
@@ -242,6 +243,73 @@ def test_raw_bytes_sha_parsed_rows_failed_files_and_readonly_download(clients, k
     modified["rows"][0]["values"]["CPS_Cs_662"] = 999
     assert admin.post(f"/api/{kind}/projects", json=modified, headers=ah).status_code == 422
     assert admin.get(url).json()["document"]["rows"][0]["values"]["CPS_Cs_662"] == 0
+
+
+def test_mixed_docx_excel_import_preview_overrides_and_originals(clients):
+    admin, viewer, ah, _, _, _ = clients
+    am = docx([["1003_1_0", "56.82"], ["1003_1_10", "118.9"]])
+    cs = docx([["1003_1_0", "8.01"], ["1003_1_10", "2.94"]])
+    preview = viewer.post(
+        "/api/chartmap/files",
+        files={"file": ("wrong_name_Am.docx", am)},
+        headers={
+            "origin": "http://testserver",
+            "X-CSRF-Token": viewer.get("/api/auth/me").json()["csrf"],
+        },
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["file_metadata"] == {"site": "1003", "well": "1", "metric": "CPS_Am"}
+    metadata = {
+        "title": "DOCX and Excel",
+        "site_name": "Site",
+        "overrides": [
+            {"site": "Site", "well": "1", "metric": "CPS_Am_60"},
+            {"site": "Site", "well": "1"},
+            {"site": "Site", "well": "2"},
+            {},
+        ],
+    }
+    originals = [
+        ("original_Am.docx", am),
+        ("original_Cs.docx", cs),
+        ("S_2.xlsx", workbook()),
+        ("broken.docx", b"corrupt DOCX"),
+    ]
+    response = admin.post(
+        "/api/gk/chartmap/imports",
+        data={"metadata": json.dumps(metadata)},
+        files=[("files", item) for item in originals],
+        headers=ah,
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert len(data["document"]["rows"]) == 6
+    assert data["document"]["rows"][0]["values"] == {"CPS_Am_60": 56.82}
+    assert data["document"]["rows"][2]["values"] == {"CPS_Cs": 8.01}
+    assert data["files"][-1]["excluded"]
+    assert data["files"][0]["overrides"]["metric"] == "CPS_Am_60"
+    for file, (_, content) in zip(data["files"], originals, strict=True):
+        assert file["sha256"] == hashlib.sha256(content).hexdigest()
+        assert (
+            viewer.get(f"/api/gk/chartmap/imports/{data['id']}/files/{file['id']}").content
+            == content
+        )
+    saved = admin.post(
+        "/api/chartmap/projects",
+        json={"title": "Mixed", "rows": data["document"]["rows"], "source_import_id": data["id"]},
+        headers=ah,
+    )
+    assert saved.status_code == 200, saved.text
+    before = admin.get("/api/gk/chartmap/imports").json()["total"]
+    metadata["overrides"] = [{"metric": " "}]
+    invalid = admin.post(
+        "/api/gk/chartmap/imports",
+        data={"metadata": json.dumps(metadata)},
+        files={"files": ("test_Am.docx", am)},
+        headers=ah,
+    )
+    assert invalid.status_code == 422
+    assert admin.get("/api/gk/chartmap/imports").json()["total"] == before
 
 
 def test_manual_input_rollback_and_all_corrupt_import(clients):

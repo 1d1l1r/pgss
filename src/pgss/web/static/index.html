@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PGSS — импорт и обработка спектров</title>
   <link rel="stylesheet" href="/app.css">
-  <link rel="stylesheet" href="/chartmap.css?v=20261110-1">
+  <link rel="stylesheet" href="/chartmap.css?v=20261110-3">
 </head>
 <body>
   <header>
@@ -285,9 +285,9 @@
         <aside>
           <div class="card">
             <h3>Данные</h3>
-            <p class="muted">Выберите один или несколько отчётов XLS/XLSX. Читаются столбцы CPS; столбцы MDA не подставляются вместо CPS.</p>
-            <input id="cm-files" class="hidden" type="file" accept=".xls,.xlsx" multiple>
-            <button id="cm-upload" type="button">Добавить Excel-файлы</button>
+            <p class="muted">Выберите один или несколько файлов XLS/XLSX/DOCX, в том числе разных форматов вместе. В Excel читаются CPS, без подстановки MDA. В DOCX — таблицы «объект_скважина_глубина | значение»; показатель Am/Cs/Eu/U берётся из имени файла и доступен для правки.</p>
+            <input id="cm-files" class="hidden" type="file" accept=".xls,.xlsx,.docx" multiple>
+            <button id="cm-upload" type="button">Добавить Excel / DOCX</button>
             <p id="cm-load-progress" class="muted" aria-live="polite"></p>
             <div class="table-wrap"><table class="cm-file-table"><thead><tr><th>Файл</th><th>Объект</th><th>Скважина</th><th></th></tr></thead><tbody id="cm-file-list"></tbody></table></div>
             <div id="cm-import-store"></div>
@@ -392,9 +392,9 @@
   <script src="/app.js?v=20261103-1" defer></script>
   <script src="/map-legends.js" defer></script>
   <script src="/sector-map.js" defer></script>
-  <script src="/gk-imports.js?v=20261103-1" defer></script>
-  <script src="/chartmap-core.js?v=20261110-2" defer></script>
-  <script src="/chartmap.js?v=20261110-2" defer></script>
+  <script src="/gk-imports.js?v=20261110-3" defer></script>
+  <script src="/chartmap-core.js?v=20261110-3" defer></script>
+  <script src="/chartmap.js?v=20261110-3" defer></script>
   <script src="/roseplot-core.js?v=20261103-1" defer></script>
   <script src="/roseplot.js?v=20261103-1" defer></script>
   <script src="/admin-users.js?v=20261103-1" defer></script>

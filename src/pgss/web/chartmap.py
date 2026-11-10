@@ -265,6 +265,87 @@ def parse_excel(content: bytes, filename: str):
     return result(rows, errors, notes)
 
 
+def parse_docx(content: bytes, filename: str):
+    from pgss.web.docx_tables import read_docx_tables
+
+    stem = Path(filename).stem
+    suffix = re.search(r"_(Am|Cs|Eu|U)(?:-?(?:241|137|152|238))?$", stem, re.IGNORECASE)
+    metric = "CPS_" + suffix[1].capitalize() if suffix else "Значение"
+    identifier_stem = stem[: suffix.start()] if suffix else stem
+    default_site, _, default_well = identifier_stem.rpartition("_")
+    default_well = default_well or identifier_stem
+    rows, errors, notes = [], [], []
+    for table_name, records in read_docx_tables(content, filename):
+        source = f"{filename} / {table_name}"[:255]
+        for line, cells in enumerate(records, 1):
+            if not any(cells):
+                continue
+            try:
+                if len(cells) != 2:
+                    raise ValueError("В таблице нужны два столбца: имя/глубина и значение")
+                label, value = cells
+                normalized = re.sub(r"[\s_,]+", "", label).casefold()
+                if normalized in {
+                    "имяфайла",
+                    "имя",
+                    "filename",
+                    "глубина",
+                    "глубинасм",
+                    "depth",
+                    "depthcm",
+                }:
+                    if re.sub(r"[\s_]+", "", value).casefold().startswith("mda"):
+                        raise HTTPException(
+                            422, "В DOCX указан столбец MDA; он не используется как CPS."
+                        )
+                    if metric_name(value) is not None:
+                        continue
+                label = re.sub(r"\.(?:chn|csv)$", "", label.strip(), flags=re.IGNORECASE)
+                if re.fullmatch(r"\d+(?:[.,]\d+)?\s*(?:см|cm)?", label, re.IGNORECASE):
+                    depth = re.sub(r"\s*(?:см|cm)$", "", label, flags=re.IGNORECASE)
+                    site, well = default_site, default_well
+                else:
+                    site, well, depth = label.rsplit("_", 2)
+                values = {metric: None}
+                item = row(site, well, depth, values, source, line)
+                try:
+                    item["values"][metric] = number(value)
+                except (ValueError, TypeError):
+                    errors.append(
+                        {
+                            "line": line,
+                            "source": source,
+                            "message": f"{metric}: нет числового значения; оставлен пропуск",
+                        }
+                    )
+                rows.append(item)
+            except (ValueError, TypeError) as exc:
+                errors.append({"line": line, "source": source, "message": str(exc)[:250]})
+    if not rows:
+        raise HTTPException(422, "В DOCX нет строк вида «объект_скважина_глубина | значение».")
+    notes.append(
+        f"DOCX: показатель «{metric}» взят из имени файла; проверьте его перед сохранением."
+        if suffix
+        else "DOCX: показатель не указан в имени файла. Задайте его перед сохранением."
+    )
+    data = result(rows, errors, notes)
+    sites, wells = {r["site"] for r in rows}, {r["well"] for r in rows}
+    data["file_metadata"] = {
+        "site": next(iter(sites)) if len(sites) == 1 else None,
+        "well": next(iter(wells)) if len(wells) == 1 else None,
+        "metric": metric,
+    }
+    return data
+
+
+def parse_file(content: bytes, filename: str):
+    return (
+        parse_docx(content, filename)
+        if Path(filename).suffix.casefold() == ".docx"
+        else parse_excel(content, filename)
+    )
+
+
 def validate_rows(rows):
     for item in rows:
         if any(

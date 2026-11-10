@@ -1,6 +1,12 @@
 (() => {
   const wellKey = row => JSON.stringify([row.site, row.well]);
   const wellLabel = row => row.site ? `${row.site}_${row.well}` : row.well;
+  const metricRows = (rows, metric, selected) => rows.filter(row=>selected.includes(wellKey(row))&&Object.hasOwn(row.values,metric));
+  function fileRows(file) {
+    if(file.metric!==undefined&&!file.metric.trim())throw Error('Укажите показатель файла.');
+    return file.rows.map(row=>({...row,site:file.site??row.site,well:file.well??row.well,
+      values:file.metric===undefined?row.values:{[file.metric.trim()]:Object.values(row.values)[0]}}));
+  }
   function validateRows(rows) {
     if (!Array.isArray(rows) || !rows.length || rows.length > 10000) throw Error("Нужно от 1 до 10000 измерений.");
     for (const row of rows) {
@@ -19,7 +25,7 @@
     const height = Number(options.cellHeight), divisions = Number(options.divisions), maxGap = Number(options.maxGap);
     if (!(height > 0 && height <= 1e6) || !Number.isInteger(divisions) || divisions < 1 || divisions > 100 || !(maxGap > 0)) throw Error("Проверьте высоту ячейки и параметры интерполяции.");
     const groups = new Map();
-    for (const row of rows) {
+    for (const row of metricRows(rows,metric,selected)) {
       const key = wellKey(row);
       if (!selected.includes(key)) continue;
       if (!groups.has(key)) groups.set(key, []);
@@ -133,5 +139,5 @@
       interpolate:config.interpolate===undefined?config['render-mode']==='linear':!!config.interpolate};
   }
   const effectiveScale = (mode, interpolate) => interpolate && mode==='steps'?'gradient':mode;
-  window.PGSSDepth = {wellKey, wellLabel, build, validateRows, levelsScale, classify, fixedScale, depthDisplay, effectiveScale};
+  window.PGSSDepth = {wellKey, wellLabel, fileRows, metricRows, build, validateRows, levelsScale, classify, fixedScale, depthDisplay, effectiveScale};
 })();
