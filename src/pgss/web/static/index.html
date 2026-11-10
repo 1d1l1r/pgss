@@ -321,6 +321,8 @@
               <p class="muted">Верх легенды — ближайшая заданная граница не ниже максимума выбранных скважин: например, 18,8 → 20. Цвета значений сохраняются; в ступенчатом режиме остаётся весь интервал с максимумом.</p>
               <label class="check"><input id="cm-interval-legend" type="checkbox"> Интервальная легенда: первый интервал от 0</label>
               <p class="muted">Одинаковые по высоте интервалы и подписи «0–N» доступны и при плавном графике. Переходы цвета между заданными уровнями сохраняются.</p>
+              <label class="check"><input id="cm-discrete-legend" type="checkbox"> Дискретные цвета легенды</label>
+              <p class="muted">Для плавного профиля: каждый интервал легенды залит одним цветом заданной шкалы. Градиент на графике сохраняется. Этот вид легенды попадёт в PNG и SVG.</p>
               <p class="muted">Границы идут по возрастанию. В ступенчатом режиме каждая строка — нижняя граница интервала, крайние цвета продолжаются за диапазон. Правки сохраняются в проекте; в общую библиотеку — отдельной кнопкой.</p>
               <div class="table-wrap cm-level-scroll"><table class="cm-level-table"><thead><tr><th>Значение</th><th>Цвет</th><th>%</th><th></th></tr></thead><tbody id="cm-levels"></tbody></table></div>
               <button id="cm-add-level" type="button" class="secondary">Добавить уровень</button>
@@ -393,8 +395,8 @@
   <script src="/map-legends.js" defer></script>
   <script src="/sector-map.js" defer></script>
   <script src="/gk-imports.js?v=20261110-3" defer></script>
-  <script src="/chartmap-core.js?v=20261110-3" defer></script>
-  <script src="/chartmap.js?v=20261110-3" defer></script>
+  <script src="/chartmap-core.js?v=20261110-4" defer></script>
+  <script src="/chartmap.js?v=20261110-4" defer></script>
   <script src="/roseplot-core.js?v=20261103-1" defer></script>
   <script src="/roseplot.js?v=20261103-1" defer></script>
   <script src="/admin-users.js?v=20261103-1" defer></script>

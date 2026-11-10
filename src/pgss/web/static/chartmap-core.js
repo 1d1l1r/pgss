@@ -98,7 +98,7 @@
   }
   // Cut at an existing upper boundary and retain the transfer function below it.
   // Merely changing cmax would stretch the palette and recolour every well.
-  function fixedScale(levels, maximum, {stepped=false,trim=false,intervalLegend=false}={}) {
+  function fixedScale(levels, maximum, {stepped=false,trim=false,intervalLegend=false,discreteLegend=false}={}) {
     const full=levelsScale(levels,stepped);
     if(!Number.isFinite(maximum))throw Error('Не определён максимум показателя.');
     const first=levels[0].value, last=levels.at(-1).value;
@@ -117,15 +117,16 @@
       axis={colorscale:cut?stops.map(level=>[(level.value-first)/(top-first),cssColor(rgba(level))]):full,
         cmin:first,cmax:top,colorbar:{tickmode:'array',tickvals:stops.map(level=>level.value),
           ticktext:stops.map(level=>String(level.value))}};
-      if(intervalLegend){
+      if(intervalLegend||discreteLegend){
         const bins=[];
         for(let i=0;i<levels.length;i++){
           const low=levels[i].value, next=levels[i+1];
           if(cut&&low>=top&&i>0)break;
           const upper=next?next.value:low;
-          let label=intervalLabel(levels,i,true);
+          let label=intervalLabel(levels,i,intervalLegend);
           if(cut&&next&&upper===top)label=label.replace(' – < ',' – ≤ ');
-          bins.push({label,a:cssColor(rgba(levels[i])),b:cssColor(colorAt(Math.max(low,upper),levels))});
+          const a=cssColor(rgba(levels[i]));
+          bins.push({label,a,b:discreteLegend?a:cssColor(colorAt(Math.max(low,upper),levels))});
         }
         const n=bins.length;
         legend={colorscale:bins.flatMap((bin,i)=>[[i/n,bin.a],[(i+1)/n,bin.b]]),

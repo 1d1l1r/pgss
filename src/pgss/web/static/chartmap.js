@@ -52,7 +52,7 @@
     }catch(error){el('cm-scale-status').textContent=error.message;throw error;}
     finally{scaleSaving=false;scaleButtons();}
   }
-  const settingIds=['metric','render-mode','interpolate','cell-height','divisions','max-gap','scale-mode','trim-scale','interval-legend','palette','preset','title','unit','x-label','y-label','bar-width','height','borders','points','source-mode','site','well','start','step'];
+  const settingIds=['metric','render-mode','interpolate','cell-height','divisions','max-gap','scale-mode','trim-scale','interval-legend','discrete-legend','palette','preset','title','unit','x-label','y-label','bar-width','height','borders','points','source-mode','site','well','start','step'];
   function settings(){const result={};for(const id of settingIds){const input=el('cm-'+id);result[id]=input.type==='checkbox'?input.checked:input.value;}result.levels=readLevels();result.selected=selected();return result;}
   function selected(){return Array.from(el('cm-wells').querySelectorAll('input:checked')).map(input=>input.value);}
   function setOptions(select,values,current){select.innerHTML=values.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');if(values.includes(current))select.value=current;}
@@ -134,7 +134,7 @@
     for(const id of settingIds){if(config[id]===undefined)continue;const input=el('cm-'+id);if(input.type==='checkbox')input.checked=!!config[id];else input.value=String(config[id]);}
     const display=core.depthDisplay(config);
     el('cm-render-mode').value=display.mode;el('cm-interpolate').checked=display.interpolate;
-    for(const id of ['trim-scale','interval-legend'])el('cm-'+id).checked=!!config[id];
+    for(const id of ['trim-scale','interval-legend','discrete-legend'])el('cm-'+id).checked=!!config[id];
     el('cm-scale-name').value=catalog.find(p=>p.id===el('cm-preset').value&&p.editable)?.name||'';
     showLevels(config.levels||defaultLevels);el('cm-text').value=data.input_text||'';refreshFiles();refreshData(config);
     el('cm-errors').textContent='';gkStore.setSource(data.source_import_id);toggleInputs();
@@ -152,6 +152,7 @@
     el('cm-linear-fields').classList.toggle('hidden',!smooth);
     el('cm-render-mode').disabled=smooth;el('cm-cell-height').disabled=smooth;
     el('cm-borders').disabled=smooth;
+    el('cm-discrete-legend').disabled=core.effectiveScale(el('cm-scale-mode').value,smooth)!=='gradient';
     el('cm-divisions-value').textContent=el('cm-divisions').value;
     scaleButtons();
     syncDataControls();
@@ -171,7 +172,7 @@
     let colorbar={title:{text:escapeHtml(el('cm-unit').value)},thickness:18};
     let fixed=null;
     if(scaleMode!=='auto'){
-      fixed=core.fixedScale(levels,cmax,{stepped:scaleMode==='steps',trim:el('cm-trim-scale').checked,intervalLegend:el('cm-interval-legend').checked});
+      fixed=core.fixedScale(levels,cmax,{stepped:scaleMode==='steps',trim:el('cm-trim-scale').checked,intervalLegend:el('cm-interval-legend').checked,discreteLegend:el('cm-discrete-legend').checked});
       ({colorscale,cmin,cmax}=fixed.axis);colorbar={...colorbar,...fixed.axis.colorbar};
     }
     const color=fixed?.color||(value=>value);

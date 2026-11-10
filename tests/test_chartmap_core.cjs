@@ -109,4 +109,22 @@ assert.equal(fixed.legend.colorscale.length,2);
 const negativeLevels=[{value:-5,color:'#000000',opacity:1},{value:-1,color:'#999999',opacity:1},{value:10,color:'#ffffff',opacity:1}];
 assert.equal(core.fixedScale(negativeLevels,2,{stepped:true,intervalLegend:true}).axis.colorbar.ticktext[0],'< -1');
 assert.throws(()=>core.fixedScale(fixedLevels,NaN),/максимум/);
+for(const trim of [false,true])for(const maximum of [-1,0,18.8,20,300])for(const intervalLegend of [false,true]){
+  const base=core.fixedScale(fixedLevels,maximum,{trim,intervalLegend});
+  const solid=core.fixedScale(fixedLevels,maximum,{trim,intervalLegend,discreteLegend:true});
+  assert.deepEqual(JSON.parse(JSON.stringify(solid.axis)),JSON.parse(JSON.stringify(base.axis)),
+    'solid legend must not alter the colour transfer function used by the profile');
+  assert.equal(solid.color(12),base.color(12));
+  assert.equal(solid.legend.colorbar.ticktext[0],intervalLegend?(trim&&solid.axis.cmax===5?'0 – ≤ 5':'0 – < 5'):'< 5');
+  for(let i=0;i<solid.legend.colorscale.length;i+=2){
+    assert.equal(solid.legend.colorscale[i][1],solid.legend.colorscale[i+1][1],
+      'each legend band has a uniform colour, with no gradient');
+    assert.equal(solid.legend.colorscale[i][1],`rgba(${fixedLevels[i/2].color.slice(1).match(/../g).map(c=>parseInt(c,16)).join(',')},${fixedLevels[i/2].opacity})`,
+      'legend uses the configured colour and opacity for each interval');
+  }
+}
+fixed=core.fixedScale(fixedLevels,18.8,{trim:true,intervalLegend:true,discreteLegend:true});
+assert.equal(fixed.axis.cmax,20);
+assert.equal(fixed.legend.colorscale.at(-1)[1],'rgba(255,153,102,1)');
+assert.equal(fixed.legend.colorbar.ticktext.at(-1),'9 – ≤ 20');
 console.log('ChartMap: depths, gaps, zeros, negative values, duplicates, explicit last layer, interpolation and colors OK');
