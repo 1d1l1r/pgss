@@ -86,4 +86,30 @@ assert(gradientIntervals.traces.at(-1).r.every(value=>value===null),'legend carr
 const automatic=core.figure(capped(18.8),{...fixedOptions,scaleMode:'auto',intervalLegend:true});
 assert.equal(automatic.layout.coloraxis2,undefined,'automatic scales ignore interval labels');
 assert.equal(automatic.layout.coloraxis.showscale,true);
-console.log('GK angles: import geometry, orientation, pagination, maximum cutoff and interval legends OK');
+for(const size of [1,2,3,5,7,10,100]){
+  const first=core.figure(many,{...options,size});
+  assert.equal(first.traces.filter(trace=>trace.type==='barpolar').length,Math.min(size,7));
+  if(size<7)assert.equal(core.figure(many,{...options,size,page:2}).traces[0].customdata[0][0],'G'+size);
+}
+for(const size of [0,101,1.5,NaN])assert.throws(()=>core.figure(many,{...options,size}),/от 1 до 100/);
+const longNames=Array.from({length:7},(_,i)=>(i+'_<длинное имя скважины>_Объект & участок_').repeat(6).slice(0,200));
+const longBuilt=core.build(longNames.map(name=>row(name,0,1)),'CPS',longNames,'error');
+for(const columns of [1,2,3]){
+  const f=core.figure(longBuilt,{...options,size:7,columns,cellHeight:300});
+  const plotHeight=f.height-f.layout.margin.t-f.layout.margin.b;
+  for(let i=0;i<7;i++){
+    const caption=f.layout.annotations[i],domain=f.layout[i?'polar'+(i+1):'polar'].domain;
+    const captionLines=caption.text.split('<br>');
+    assert(captionLines.length>1,'wrap long names rather than overlap adjacent columns');
+    assert.equal(caption.xanchor,'center');assert.equal(caption.yanchor,'top');
+    assert(Math.abs(caption.x-(domain.x[0]+domain.x[1])/2)<1e-12);
+    assert(!caption.text.replaceAll('<br>','').includes('<'),'escape measurement names before adding line breaks');
+    assert((caption.y-domain.y[1])*plotHeight>=captionLines.length*18+30,'reserve room between the title and the upper angular label');
+    if(i>=columns){
+      const above=i-columns,previous=f.layout[above?'polar'+(above+1):'polar'].domain;
+      assert((previous.y[0]-caption.y)*plotHeight>=40,'reserve room below the preceding angular labels');
+    }
+  }
+  assert.equal(f.traces[0].customdata[0][0],longNames[0].replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('& участок','&amp; участок'),'wrapping does not shorten the original name in the tooltip');
+}
+console.log('GK angles: pagination from 1 to 100, long title layout, orientation and colour legends OK');

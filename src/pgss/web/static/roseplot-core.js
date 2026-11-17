@@ -37,9 +37,20 @@
     return {groups:result,missing,repeated,negative,min:Math.min(...values),max,rmax:max>0?max:1};
   }
   const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function titleLines(value,limit){
+    let rest=Array.from(String(value).replace(/\s+/g,' ').trim());const lines=[];
+    while(rest.length>limit){
+      let cut=limit;
+      for(let i=limit-1;i>=Math.floor(limit/2);i--)if(/[\s_/-]/.test(rest[i])){cut=i+1;break;}
+      lines.push(rest.slice(0,cut).join('').trim());rest=rest.slice(cut);
+    }
+    if(rest.length)lines.push(rest.join('').trim());
+    return lines;
+  }
   function figure(built,options) {
     const {page,size,columns,cellHeight,offset,width,scaleMode,levels}=options;
-    if(!Number.isInteger(page)||page<1||![6,12,24].includes(size)||![1,2,3].includes(columns)||
+    if(!Number.isInteger(size)||size<1||size>100)throw Error('Диаграмм на странице — целое число от 1 до 100.');
+    if(!Number.isInteger(page)||page<1||![1,2,3].includes(columns)||
       !Number.isFinite(cellHeight)||cellHeight<300||cellHeight>650||!Number.isFinite(offset)||Math.abs(offset)>360||
       !Number.isFinite(width)||width<0||width>360||!['auto','steps','gradient'].includes(scaleMode))throw Error('Проверьте размеры, страницу и угловые настройки.');
     const colorCore=window.PGSSDepth;
@@ -61,20 +72,30 @@
     }
     const groups=built.groups.slice((page-1)*size,page*size);
     if(!groups.length)throw Error('На этой странице нет диаграмм.');
-    const cols=Math.min(columns,groups.length),lines=Math.ceil(groups.length/cols),height=lines*cellHeight+100;
+    const cols=Math.min(columns,groups.length),lines=Math.ceil(groups.length/cols);
+    const margin={l:60,r:scaleMode==='steps'||extraLegend?160:110,t:80,b:35};
+    const minWidth=Math.max(650,cols*400+margin.l+margin.r),columnWidth=(minWidth-margin.l-margin.r)/cols;
+    const captions=groups.map(group=>titleLines(group.name,Math.floor((columnWidth-40)/8)));
+    const rowTitles=Array.from({length:lines},(_,line)=>Math.max(...captions.slice(line*cols,(line+1)*cols).map(title=>title.length))*18+12);
+    const rowHeights=rowTitles.map(title=>title+cellHeight+12),innerHeight=rowHeights.reduce((sum,h)=>sum+h,0);
+    const rowOffsets=rowHeights.map((_,i)=>rowHeights.slice(0,i).reduce((sum,h)=>sum+h,0));
+    const height=innerHeight+margin.t+margin.b;
     const layout={height,autosize:true,paper_bgcolor:'#fff',font:{family:'Arial',color:'#17231f'},showlegend:false,
-      margin:{l:60,r:scaleMode==='steps'||extraLegend?160:110,t:80,b:35},title:{text:escape(options.title),font:{size:18}},
+      margin,title:{text:escape(options.title),font:{size:18},y:1,yanchor:'top',pad:{t:16}},
       coloraxis:{colorscale,cmin,cmax,colorbar,showscale:!extraLegend},
       ...(extraLegend?{coloraxis2:{...extraLegend,colorbar:{...colorbar,...extraLegend.colorbar},showscale:true}}:{}),
       annotations:[],uirevision:options.revision};
     const traces=[],directions=['N','NE','E','SE','S','SW','W','NW'];
     groups.forEach((group,index)=>{
       const key=index?'polar'+(index+1):'polar',col=index%cols,line=Math.floor(index/cols);
-      const domain={x:[col/cols+.10/cols,(col+1)/cols-.14/cols],y:[1-(line+1)/lines+.07/lines,1-line/lines-.12/lines]};
+      const top=rowOffsets[line]+rowTitles[line];
+      const domain={x:[(col+.12)/cols,(col+.88)/cols],
+        y:[1-(top+cellHeight-35)/innerHeight,1-(top+35)/innerHeight]};
       const local=Math.max(...group.points.map(p=>p.radius)),max=options.commonRadius?built.rmax:local>0?local:1;
       layout[key]={domain,bgcolor:'#f8faf9',radialaxis:{range:[0,max*(options.labels?1.2:1.08)],angle:45,tickfont:{size:10},gridcolor:'#dce5e1'},
         angularaxis:{rotation:90-offset,direction:options.clockwise?'clockwise':'counterclockwise',tickmode:'array',tickvals:directions.map((_,i)=>i*45),ticktext:directions.map((_,i)=>{const bearing=((offset+(options.clockwise?1:-1)*i*45)%360+360)%360,compass=Math.abs(bearing/45-Math.round(bearing/45))<1e-8?directions[Math.round(bearing/45)%8]:`аз. ${Number(bearing.toFixed(2))}°`;return `${i*45}°${options.cardinal?' · '+compass:''}`;}),tickfont:{size:11},gridcolor:'#dce5e1'}};
-      layout.annotations.push({x:(domain.x[0]+domain.x[1])/2,y:1-line/lines,xref:'paper',yref:'paper',text:escape(group.name),showarrow:false,yanchor:'bottom',font:{size:13}});
+      layout.annotations.push({x:(col+.5)/cols,y:1-rowOffsets[line]/innerHeight,xref:'paper',yref:'paper',
+        text:captions[index].map(escape).join('<br>'),showarrow:false,xanchor:'center',yanchor:'top',align:'center',font:{size:13}});
       const points=group.points;
       traces.push({type:'barpolar',subplot:key,theta:points.map(p=>p.angle),r:points.map(p=>p.radius),width:points.map(p=>width||p.width),base:0,
         marker:{color:points.map(p=>scaleMode==='steps'?colorCore.classify(p.value,levels):p.value),coloraxis:'coloraxis',line:{width:options.borders?.6:0,color:'#fff'}},
@@ -86,7 +107,7 @@
     });
     if(extraLegend)traces.push({type:'scatterpolar',subplot:'polar',mode:'markers',theta:[null,null],r:[null,null],
       marker:{color:[extraLegend.cmin,extraLegend.cmax],coloraxis:'coloraxis2'},hoverinfo:'skip',showlegend:false});
-    return {traces,layout,height,minWidth:Math.max(650,cols*340)};
+    return {traces,layout,height,minWidth};
   }
   window.PGSSRose={validateRows,build,figure};
 })();
