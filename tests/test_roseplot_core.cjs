@@ -58,4 +58,20 @@ for(const mode of ['gradient','steps'])for(const maximum of [0,-2,150]){
   const axis=core.figure(capped(maximum),{...fixedOptions,scaleMode:mode}).layout.coloraxis;
   assert(axis.cmax>axis.cmin,'zero, negative and overflow data keep a valid legend');
 }
-console.log('GK angles: import geometry, orientation, pagination and fixed-scale maximum cutoff OK');
+const intervals=core.figure(capped(37),{...fixedOptions,scaleMode:'steps',intervalLegend:true});
+assert.deepEqual(Array.from(intervals.layout.coloraxis.colorbar.ticktext),['0 – < 5','5 – < 10','10 – < 20','20 – < 50']);
+assert.deepEqual(intervals.traces[0].marker,steps.traces[0].marker,'interval labels preserve data colours');
+const gradient=core.figure(capped(18.8),{...fixedOptions,scaleMode:'gradient'});
+const gradientIntervals=core.figure(capped(18.8),{...fixedOptions,scaleMode:'gradient',intervalLegend:true});
+assert.equal(gradientIntervals.layout.coloraxis.showscale,false);
+assert.equal(gradientIntervals.layout.coloraxis2.showscale,true);
+assert.deepEqual(Array.from(gradientIntervals.layout.coloraxis2.colorbar.ticktext),['0 – < 5','5 – < 10','10 – ≤ 20']);
+assert.deepEqual(gradientIntervals.layout.coloraxis.colorscale,gradient.layout.coloraxis.colorscale,'interval legend must not recolour the gradient');
+assert.deepEqual(gradientIntervals.traces[0],gradient.traces[0],'measurements and radii stay unchanged');
+assert.equal(gradientIntervals.traces.at(-1).type,'scatterpolar');
+assert.equal(gradientIntervals.traces.at(-1).marker.coloraxis,'coloraxis2');
+assert(gradientIntervals.traces.at(-1).r.every(value=>value===null),'legend carrier adds no visible measurements');
+const automatic=core.figure(capped(18.8),{...fixedOptions,scaleMode:'auto',intervalLegend:true});
+assert.equal(automatic.layout.coloraxis2,undefined,'automatic scales ignore interval labels');
+assert.equal(automatic.layout.coloraxis.showscale,true);
+console.log('GK angles: import geometry, orientation, pagination, maximum cutoff and interval legends OK');

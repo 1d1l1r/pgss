@@ -43,19 +43,22 @@
       !Number.isFinite(cellHeight)||cellHeight<300||cellHeight>650||!Number.isFinite(offset)||Math.abs(offset)>360||
       !Number.isFinite(width)||width<0||width>360||!['auto','steps','gradient'].includes(scaleMode))throw Error('Проверьте размеры, страницу и угловые настройки.');
     const colorCore=window.PGSSDepth;
-    let cmin=built.min,cmax=built.max,colorscale=options.palette,colorbar={title:{text:escape(options.unit)},thickness:16};
+    let cmin=built.min,cmax=built.max,colorscale=options.palette,colorbar={title:{text:escape(options.unit)},thickness:16},extraLegend=null;
     if(cmin===cmax){const pad=Math.max(.01,Math.abs(cmin)*.01);cmin-=pad;cmax+=pad;}
     if(scaleMode!=='auto'){
-      const fixed=colorCore.fixedScale(levels,built.max,{stepped:scaleMode==='steps',trim:!!options.trimScale});
+      const fixed=colorCore.fixedScale(levels,built.max,{stepped:scaleMode==='steps',trim:!!options.trimScale,intervalLegend:!!options.intervalLegend});
       ({colorscale,cmin,cmax}=fixed.axis);
       colorbar={...colorbar,...fixed.axis.colorbar};
+      extraLegend=fixed.legend;
     }
     const groups=built.groups.slice((page-1)*size,page*size);
     if(!groups.length)throw Error('На этой странице нет диаграмм.');
     const cols=Math.min(columns,groups.length),lines=Math.ceil(groups.length/cols),height=lines*cellHeight+100;
     const layout={height,autosize:true,paper_bgcolor:'#fff',font:{family:'Arial',color:'#17231f'},showlegend:false,
-      margin:{l:60,r:scaleMode==='steps'?160:110,t:80,b:35},title:{text:escape(options.title),font:{size:18}},
-      coloraxis:{colorscale,cmin,cmax,colorbar},annotations:[],uirevision:options.revision};
+      margin:{l:60,r:scaleMode==='steps'||extraLegend?160:110,t:80,b:35},title:{text:escape(options.title),font:{size:18}},
+      coloraxis:{colorscale,cmin,cmax,colorbar,showscale:!extraLegend},
+      ...(extraLegend?{coloraxis2:{...extraLegend,colorbar:{...colorbar,...extraLegend.colorbar},showscale:true}}:{}),
+      annotations:[],uirevision:options.revision};
     const traces=[],directions=['N','NE','E','SE','S','SW','W','NW'];
     groups.forEach((group,index)=>{
       const key=index?'polar'+(index+1):'polar',col=index%cols,line=Math.floor(index/cols);
@@ -73,6 +76,8 @@
       const zero=points.filter(p=>p.radius===0);
       if(zero.length)traces.push({type:'scatterpolar',subplot:key,mode:'markers',theta:zero.map(p=>p.angle),r:zero.map(()=>0),marker:{size:6,color:'#176b56'},customdata:zero.map(p=>[p.value,p.angle]),hovertemplate:'Измерено: %{customdata[0]:.5g} CPS<br>Угол %{customdata[1]}° · радиус 0<extra></extra>'});
     });
+    if(extraLegend)traces.push({type:'scatterpolar',subplot:'polar',mode:'markers',theta:[null,null],r:[null,null],
+      marker:{color:[extraLegend.cmin,extraLegend.cmax],coloraxis:'coloraxis2'},hoverinfo:'skip',showlegend:false});
     return {traces,layout,height,minWidth:Math.max(650,cols*340)};
   }
   window.PGSSRose={validateRows,build,figure};
