@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 import xlsxwriter
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from pgss.web.app import create_app
@@ -53,6 +54,90 @@ def test_explicit_angle_column_and_group():
     assert data["rows"][0]["angle"] == 90
     assert len(data["rows"]) == 1
     assert len(data["errors"]) == 1
+
+
+@pytest.mark.parametrize("header", ["legacy", "Имя_файла"])
+def test_numeric_measurement_names_use_file_group_and_preserve_angles(header):
+    stream = io.BytesIO()
+    with xlsxwriter.Workbook(stream, {"in_memory": True}) as book:
+        sheet = book.add_worksheet("_")
+        sheet.write_row(
+            0,
+            0,
+            [
+                "N",
+                "_" if header == "legacy" else header,
+                "_",
+                "",
+                "",
+                "Y",
+                "X",
+                " CPS",
+                "MDA_Am_60",
+                "CPS_Am_60",
+                "MDA_Cs_662",
+                "CPS_Cs_662",
+                "MDA_Eu_152_344",
+                "CPS_Eu_152_344",
+            ],
+        )
+        for i, angle in enumerate(
+            [0, "135", "180", "225", "270", "315", "45", "90", "45,5", "360"], 1
+        ):
+            sheet.write_row(
+                i,
+                0,
+                [
+                    i,
+                    angle,
+                    "10/27/2026 5:02:20 PM",
+                    "",
+                    "",
+                    "",
+                    "",
+                    118.5,
+                    0.88,
+                    0.88,
+                    0.43,
+                    0.44,
+                    0.67,
+                    0.99,
+                ],
+            )
+        sheet.write_row(11, 0, [11, "361", "", "", "", "", "", 5, 0.1, 0, 0.1, -1, 0.1, None])
+        sheet.write_row(12, 0, [12, "Сломанное имя", "", "", "", "", "", 5])
+        book.add_worksheet("C_").write_row(0, 0, [" ", "_"])
+    filename = "SAnalayzer_ОПП Могильник М-3_угловой_11 - 205 см.xlsx"
+    data = parse_excel(stream.getvalue(), filename)
+    assert [row["angle"] for row in data["rows"]] == [0, 135, 180, 225, 270, 315, 45, 90, 360]
+    assert {row["group"] for row in data["rows"]} == {filename[:-5]}
+    assert data["metrics"] == ["CPS", "CPS_Am_60", "CPS_Cs_662", "CPS_Eu_152_344"]
+    assert data["rows"][0]["values"] == {
+        "CPS": 118.5,
+        "CPS_Am_60": 0.88,
+        "CPS_Cs_662": 0.44,
+        "CPS_Eu_152_344": 0.99,
+    }
+    assert data["rows"][1]["name"] == "135"
+    assert data["rows"][1]["source"] == f"{filename} / _"
+    assert data["rows"][1]["line"] == 3
+    assert [error["line"] for error in data["errors"]] == [10, 12, 13]
+    assert "целый угол" in data["errors"][0]["message"]
+    assert any("числовые имена" in note for note in data["notes"])
+
+
+def test_plain_angles_require_group_and_unlabelled_numbers_are_not_guessed():
+    assert extract_angle("45,5", "Well") == ("Well", 45.5)
+    for name, fallback in [("45", ""), ("361", "Well"), ("-1", "Well"), ("nan", "Well")]:
+        with pytest.raises(ValueError):
+            extract_angle(name, fallback)
+    stream = io.BytesIO()
+    with xlsxwriter.Workbook(stream, {"in_memory": True}) as book:
+        sheet = book.add_worksheet()
+        sheet.write_row(0, 0, ["N", "Показание", "_", "CPS"])
+        sheet.write_row(1, 0, [1, 45, 90, 120])
+    with pytest.raises(HTTPException, match="Нет измерений"):
+        parse_excel(stream.getvalue(), "ambiguous.xlsx")
 
 
 def test_api_permissions_projects_isolated_from_depth_and_revision_conflict():

@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pgss.web.chartmap import MAX_ROWS, number, read_excel_tables, result
 
 ANGLE = re.compile(r"^(.*?)_?(-?\d+(?:[.,]\d+)?)\s*(?:град|гр|г|deg|°)\.?$", re.IGNORECASE)
+PLAIN_ANGLE = re.compile(r"^-?\d+(?:[.,]\d+)?$")
 
 
 class AngularRow(BaseModel):
@@ -46,10 +47,13 @@ def clean_name(value):
 def extract_angle(value, fallback=""):
     name = clean_name(value)
     match = ANGLE.fullmatch(name)
-    if not match:
+    if match:
+        group = match[1].rstrip("_ ") or fallback
+        angle = number(match[2])
+    elif fallback and PLAIN_ANGLE.fullmatch(name):
+        group, angle = fallback, number(name)
+    else:
         raise ValueError("В имени нет угла: ожидается «Группа_45 гр»")
-    group = match[1].rstrip("_ ") or fallback
-    angle = number(match[2])
     if not group or not 0 <= angle <= 360:
         raise ValueError("Нужны название группы и угол от 0 до 360°")
     return group, angle
@@ -124,8 +128,29 @@ def parse_excel(content: bytes, filename: str):
                 for i in range(len(names))
             ]
             identifier = max(range(len(names)), key=lambda i: scores[i])
+            has_identifier = bool(scores[identifier])
             if not scores[identifier] and angle_col is None:
-                continue
+                # Some SAnalyzer reports contain only a numeric angle in the
+                # name column. Never infer it from arbitrary numeric columns:
+                # N, coordinates and CPS can all look like plausible angles.
+                named_column = next(
+                    (i for i, n in enumerate(norm) if n in {"имяфайла", "filename", "имя", "name"}),
+                    None,
+                )
+                legacy_layout = norm[0] in {"n", "№", "номер"} and names[1:2] == ["_"]
+                if named_column is None and legacy_layout:
+                    named_column = 1
+                if named_column is None or not any(
+                    named_column < len(record)
+                    and PLAIN_ANGLE.fullmatch(clean_name(record[named_column]))
+                    for record in records[header + 1 : header + 201]
+                ):
+                    continue
+                identifier, has_identifier = named_column, True
+                notes.append(
+                    f"{filename} / {sheet_name}: числовые имена измерений приняты за углы; "
+                    "ожидаются целые градусы 0–360, название группы взято из имени Excel-файла."
+                )
             notes.append(
                 f"{filename} / {sheet_name}: угол из «{names[angle_col] if angle_col is not None else names[identifier]}»."
             )
@@ -134,7 +159,7 @@ def parse_excel(content: bytes, filename: str):
                     continue
                 source = f"{filename} / {sheet_name}"[:255]
                 try:
-                    name = str(record[identifier]) if scores[identifier] else ""
+                    name = str(record[identifier]) if has_identifier else ""
                     if angle_col is not None:
                         angle = number(record[angle_col])
                         group = (
@@ -144,6 +169,10 @@ def parse_excel(content: bytes, filename: str):
                         )
                     else:
                         group, angle = extract_angle(name, Path(filename).stem)
+                        if PLAIN_ANGLE.fullmatch(clean_name(name)) and not angle.is_integer():
+                            raise ValueError(
+                                "Числовое имя измерения должно задавать целый угол от 0 до 360°"
+                            )
                     values = {}
                     for column, metric in metrics:
                         try:
@@ -165,7 +194,10 @@ def parse_excel(content: bytes, filename: str):
             break
     if not rows:
         raise HTTPException(
-            422, "Нет измерений с углом и столбцами CPS. Пример имени: «1267_2_10 см_45 гр»."
+            422,
+            "Нет измерений с углом и столбцами CPS. Нужен столбец «Угол» или имя вида "
+            "«1267_2_10 см_45 гр». Числовые углы также допустимы в столбце имени "
+            "или стандартном отчёте SAnalyzer.",
         )
     notes.append(
         "Значения CPS взяты из отчёта без пересчёта активности. Прежние подстановки CPS=MDA не отменяются автоматически."
