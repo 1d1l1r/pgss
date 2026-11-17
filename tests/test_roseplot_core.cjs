@@ -31,4 +31,31 @@ const many=core.build(Array.from({length:7},(_,i)=>row('G'+i,0,i)),'CPS',Array.f
 assert.equal(core.figure(many,{...options,page:2}).traces[0].customdata[0][0],'G6');
 assert.throws(()=>core.figure(built,{...options,page:2}),/нет диаграмм/);
 assert.throws(()=>core.build([row('A',361,0)],'CPS',['A'],'mean'));
-console.log('GK angles: duplicates, 0/360, raw CPS, gaps, negatives, polar orientation, shared scales and pagination OK');
+const fixedLevels=[0,5,10,20,50,100].map((value,i)=>({value,color:['#99cc99','#ddffcc','#ffff99','#ff9966','#996633','#ff0000'][i],opacity:1}));
+const fixedOptions={...options,levels:fixedLevels,trimScale:true};
+const capped=maximum=>core.build([row('A',0,0),row('A',90,maximum)],'CPS',['A'],'error');
+figure=core.figure(capped(18.8),{...fixedOptions,scaleMode:'gradient'});
+assert.equal(figure.layout.coloraxis.cmax,20,'gradient stops at the next configured boundary');
+assert.equal(figure.layout.coloraxis.colorbar.tickvals.at(-1),20);
+assert.equal(figure.layout.coloraxis.colorscale.at(-1)[1],'rgba(255,153,102,1)','keep the configured boundary colour');
+assert.equal(figure.traces[0].marker.color[1],18.8,'never replace CPS with the legend cutoff');
+const steps=core.figure(capped(37),{...fixedOptions,scaleMode:'steps'});
+assert.equal(steps.layout.coloraxis.colorbar.ticktext.at(-1),'20 – < 50','keep the whole top interval containing 37');
+assert.equal(steps.layout.coloraxis.colorscale.at(-1)[1],'rgba(255,153,102,1)');
+assert.equal(steps.traces[0].marker.color[1],3);
+assert.equal(steps.traces[0].r[1],37,'trimming the colour legend must not change the radius');
+const untrimmed=core.figure(capped(37),{...fixedOptions,scaleMode:'steps',trimScale:false});
+assert.deepEqual(Array.from(steps.traces[0].marker.color),Array.from(untrimmed.traces[0].marker.color),'class membership stays unchanged');
+assert.equal(untrimmed.layout.coloraxis.colorbar.ticktext.at(-1),'≥ 100');
+figure=core.figure(capped(20),{...fixedOptions,scaleMode:'steps'});
+assert.equal(figure.layout.coloraxis.colorbar.ticktext.at(-1),'20','an exact boundary retains its assigned colour');
+assert.equal(figure.layout.coloraxis.colorscale.at(-1)[1],'rgba(255,153,102,1)');
+const paged=core.build(Array.from({length:7},(_,i)=>row('G'+i,0,i?i:37)),'CPS',Array.from({length:7},(_,i)=>'G'+i),'error');
+assert.equal(core.figure(paged,{...fixedOptions,scaleMode:'gradient',page:1}).layout.coloraxis.cmax,50);
+assert.equal(core.figure(paged,{...fixedOptions,scaleMode:'gradient',page:2}).layout.coloraxis.cmax,50,'scale must not jump on another page');
+assert.equal(core.figure(capped(18.8),{...fixedOptions,scaleMode:'auto'}).layout.coloraxis.cmax,18.8,'automatic range ignores the fixed-scale checkbox');
+for(const mode of ['gradient','steps'])for(const maximum of [0,-2,150]){
+  const axis=core.figure(capped(maximum),{...fixedOptions,scaleMode:mode}).layout.coloraxis;
+  assert(axis.cmax>axis.cmin,'zero, negative and overflow data keep a valid legend');
+}
+console.log('GK angles: import geometry, orientation, pagination and fixed-scale maximum cutoff OK');

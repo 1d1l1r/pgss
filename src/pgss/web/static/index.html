@@ -370,7 +370,10 @@
           <label>Повторные измерения одного угла<select id="rp-duplicates"><option value="error">Требовать уточнения групп</option><option value="mean">Среднее арифметическое CPS</option></select></label><p class="muted">360° и 0° — одно направление. Среднее применяется только по явному выбору; число повторов и источники есть в подсказке.</p>
         </div>
         <div class="card"><h3>Цветовая шкала</h3><label>Режим<select id="rp-scale-mode"><option value="auto">Авто по диапазону данных</option><option value="steps">Фиксированные интервалы</option><option value="gradient">Градиент по заданным уровням</option></select></label><label>Палитра<select id="rp-palette"><option>Viridis</option><option>Turbo</option><option>Cividis</option><option>YlOrRd</option><option>RdYlGn</option></select></label>
-          <div id="rp-scale-editor" class="hidden"><label>Шкала из библиотеки ГК<select id="rp-preset"><option value="default">ГК · зелёный–красный</option></select></label><div class="table-wrap cm-level-scroll"><table class="cm-level-table"><thead><tr><th>Значение</th><th>Цвет</th><th>%</th><th></th></tr></thead><tbody id="rp-levels"></tbody></table></div><button id="rp-add-level" type="button" class="secondary">Добавить уровень</button><label>Название своей шкалы<input id="rp-scale-name" maxlength="100"></label><div class="cm-actions"><button id="rp-scale-save" type="button">Сохранить новую шкалу</button><button id="rp-scales-refresh" type="button" class="secondary">Обновить библиотеку</button></div><p id="rp-scale-status" class="muted" role="status"></p></div>
+          <div id="rp-scale-editor" class="hidden"><label>Шкала из библиотеки ГК<select id="rp-preset"><option value="default">ГК · зелёный–красный</option></select></label>
+            <label class="check"><input id="rp-trim-scale" type="checkbox"> Обрезать шкалу по максимуму данных</label>
+            <p class="muted">Верх легенды — ближайшая заданная граница не ниже максимума всех выбранных групп: например, 18,8 → 20. Цвета значений сохраняются; в ступенчатом режиме остаётся весь интервал с максимумом. Шкала одинакова на всех страницах.</p>
+            <div class="table-wrap cm-level-scroll"><table class="cm-level-table"><thead><tr><th>Значение</th><th>Цвет</th><th>%</th><th></th></tr></thead><tbody id="rp-levels"></tbody></table></div><button id="rp-add-level" type="button" class="secondary">Добавить уровень</button><label>Название своей шкалы<input id="rp-scale-name" maxlength="100"></label><div class="cm-actions"><button id="rp-scale-save" type="button">Сохранить новую шкалу</button><button id="rp-scales-refresh" type="button" class="secondary">Обновить библиотеку</button></div><p id="rp-scale-status" class="muted" role="status"></p></div>
         </div>
       </aside><div class="cm-main">
         <div id="rp-chart-card" class="card"><div class="cm-actions"><h3>Диаграммы по углам</h3><button id="rp-fullscreen" type="button" class="secondary">На весь экран</button><button id="rp-reset" type="button" class="secondary">Сбросить масштаб</button></div>
@@ -399,8 +402,8 @@
   <script src="/gk-imports.js?v=20261110-3" defer></script>
   <script src="/chartmap-core.js?v=20261110-6" defer></script>
   <script src="/chartmap.js?v=20261110-6" defer></script>
-  <script src="/roseplot-core.js?v=20261103-1" defer></script>
-  <script src="/roseplot.js?v=20261103-1" defer></script>
+  <script src="/roseplot-core.js?v=20261117-1" defer></script>
+  <script src="/roseplot.js?v=20261117-1" defer></script>
   <script src="/admin-users.js?v=20261103-1" defer></script>
   <script src="/workspace-tabs.js?v=20261103-1" defer></script>
 </body>

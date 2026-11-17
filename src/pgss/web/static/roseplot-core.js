@@ -46,9 +46,9 @@
     let cmin=built.min,cmax=built.max,colorscale=options.palette,colorbar={title:{text:escape(options.unit)},thickness:16};
     if(cmin===cmax){const pad=Math.max(.01,Math.abs(cmin)*.01);cmin-=pad;cmax+=pad;}
     if(scaleMode!=='auto'){
-      colorscale=colorCore.levelsScale(levels,scaleMode==='steps');
-      cmin=scaleMode==='steps'?-.5:levels[0].value;cmax=scaleMode==='steps'?levels.length-.5:levels.at(-1).value;
-      colorbar={...colorbar,tickmode:'array',tickvals:levels.map((l,i)=>scaleMode==='steps'?i:l.value),ticktext:levels.map((l,i)=>scaleMode==='steps'?(i===levels.length-1?`≥ ${l.value}`:i===0?`< ${levels[1].value}`:`${l.value} – < ${levels[i+1].value}`):String(l.value))};
+      const fixed=colorCore.fixedScale(levels,built.max,{stepped:scaleMode==='steps',trim:!!options.trimScale});
+      ({colorscale,cmin,cmax}=fixed.axis);
+      colorbar={...colorbar,...fixed.axis.colorbar};
     }
     const groups=built.groups.slice((page-1)*size,page*size);
     if(!groups.length)throw Error('На этой странице нет диаграмм.');
