@@ -59,13 +59,25 @@ for(const mode of ['gradient','steps'])for(const maximum of [0,-2,150]){
   assert(axis.cmax>axis.cmin,'zero, negative and overflow data keep a valid legend');
 }
 const intervals=core.figure(capped(37),{...fixedOptions,scaleMode:'steps',intervalLegend:true});
-assert.deepEqual(Array.from(intervals.layout.coloraxis.colorbar.ticktext),['0 – < 5','5 – < 10','10 – < 20','20 – < 50']);
+assert.deepEqual(Array.from(intervals.layout.coloraxis.colorbar.ticktext),['0','5','10','20','50']);
+assert.deepEqual(Array.from(intervals.layout.coloraxis.colorbar.tickvals),[-.5,.5,1.5,2.5,3.5]);
 assert.deepEqual(intervals.traces[0].marker,steps.traces[0].marker,'interval labels preserve data colours');
+for(const [maximum,labels] of [[4.8,['0','5']],[8,['0','5','10']]]){
+  const single=core.figure(capped(maximum),{...fixedOptions,scaleMode:'steps',intervalLegend:true});
+  const axis=single.layout.coloraxis;
+  assert.deepEqual(Array.from(axis.colorbar.ticktext),labels);
+  assert.equal(axis.colorbar.tickvals[0],axis.cmin,'first number belongs at the bottom edge');
+  assert.equal(axis.colorbar.tickvals.at(-1),axis.cmax,'last number belongs at the top edge');
+  assert.equal(axis.colorscale.length,2*(labels.length-1),'one solid colour per interval');
+}
+const overflow=core.figure(capped(150),{...fixedOptions,scaleMode:'steps',intervalLegend:true});
+assert.equal(overflow.layout.coloraxis.colorbar.ticktext.at(-1),'∞','do not invent an upper bound for the open class');
 const gradient=core.figure(capped(18.8),{...fixedOptions,scaleMode:'gradient'});
 const gradientIntervals=core.figure(capped(18.8),{...fixedOptions,scaleMode:'gradient',intervalLegend:true});
 assert.equal(gradientIntervals.layout.coloraxis.showscale,false);
 assert.equal(gradientIntervals.layout.coloraxis2.showscale,true);
-assert.deepEqual(Array.from(gradientIntervals.layout.coloraxis2.colorbar.ticktext),['0 – < 5','5 – < 10','10 – ≤ 20']);
+assert.deepEqual(Array.from(gradientIntervals.layout.coloraxis2.colorbar.ticktext),['0','5','10','20']);
+assert.deepEqual(Array.from(gradientIntervals.layout.coloraxis2.colorbar.tickvals),[-.5,.5,1.5,2.5]);
 assert.deepEqual(gradientIntervals.layout.coloraxis.colorscale,gradient.layout.coloraxis.colorscale,'interval legend must not recolour the gradient');
 assert.deepEqual(gradientIntervals.traces[0],gradient.traces[0],'measurements and radii stay unchanged');
 assert.equal(gradientIntervals.traces.at(-1).type,'scatterpolar');

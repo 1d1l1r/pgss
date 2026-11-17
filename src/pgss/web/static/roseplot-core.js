@@ -50,6 +50,14 @@
       ({colorscale,cmin,cmax}=fixed.axis);
       colorbar={...colorbar,...fixed.axis.colorbar};
       extraLegend=fixed.legend;
+      if(options.intervalLegend){
+        // Class centres colour the data; ticks belong at the block edges.
+        const legend=extraLegend||fixed.axis,count=Math.round(legend.cmax-legend.cmin);
+        const edges={tickmode:'array',tickvals:Array.from({length:count+1},(_,i)=>i-.5),
+          ticktext:Array.from({length:count+1},(_,i)=>i===0&&levels[0].value>=0?'0':String(levels[i]?.value??'∞'))};
+        if(extraLegend)extraLegend={...extraLegend,colorbar:edges};
+        else colorbar={...colorbar,...edges};
+      }
     }
     const groups=built.groups.slice((page-1)*size,page*size);
     if(!groups.length)throw Error('На этой странице нет диаграмм.');
