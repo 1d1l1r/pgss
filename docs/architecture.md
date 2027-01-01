@@ -1,150 +1,95 @@
-# Архитектура PGSS
+# How a survey becomes a map
 
-## Границы MVP
+[Overview](../README.md) · [Русский](ru/architecture.md) · [Schema](../db/schema.sql)
 
-MVP принимает полевые CSV и ORTEC CHN, сохраняет неизменяемые исходники, формирует
-проверяемый паспорт импорта, калибрует спектры по `Cal` с Cs-137 и создаёт
-версионные результаты в CPS. Бк/м³, абсолютная эффективность и классический MDA
-не входят в первую версию.
+PGSS keeps the original measurement, the interpretation of that measurement and
+the exported presentation separate. To investigate a point on a map, open its spectrum
+in the selected run, check the calibration and quality flags, then inspect the original
+import before changing the analysis settings.
 
-## Три независимых слоя
+## Import
 
-### Импорт — где, когда и чем измеряли
+The operator supplies the site, sector, detector, survey mode, campaign or date
+and source of coordinates. File names can provide timestamps and metadata claims.
+Check conflicts against the operator's record.
 
-Оператор задаёт объект, сектор, детектор, режим съёмки, дату/кампанию и способ
-получения координат. Данные из имени файла сохраняются как заявления и используются
-только для QC.
+- In single-sector mode, select the folder for one sector.
+- In multi-sector mode, PGSS finds nested folders containing measurement spectra.
+  Intermediate grouping folders, `Cal` and `Log` directories do not become sectors.
+- One upload produces an `import_job` with an `import_batch` per sector.
+  A repeat survey of an existing sector creates a separate batch.
 
-Два режима:
+The browser sends one file at a time with a relative path to a `staged_import`.
+At confirmation the server parses the staged files again, resolves site and sector
+records, deduplicates file contents by SHA-256 and stores the original bytes
+in PostgreSQL `bytea`. A spectrum uses a single `int4[]` array for its channels.
+The importer records coordinates, reported calibration, exclusions and quality flags.
+Calibration records have their own role. Logs remain available for audit.
 
-1. один сектор — выбранная папка соответствует одному сектору;
-2. несколько секторов — секторами являются вложенные папки, в которых непосредственно лежат рабочие спектры; промежуточные папки и каталоги `Cal`/`Log` не считаются секторами.
+The integer CHN reader starts at byte 32 and preserves channel zero.
+Older CSV files from a converter with a one-channel shift can carry
+`LEGACY_CHN_CONVERTER_CHANNEL_SHIFT` and `LEGACY_CHN_LAST_CHANNEL_CORRUPT`.
+Prefer the original CHN when available. See the [parsers](../src/pgss/ingest/parsers.py).
 
-Одна мультизагрузка создаёт `import_job`, каждая секторная папка — отдельный
-`import_batch`. `Cal` сохраняется с ролью `calibration`, `Log` не становится
-измерением. Повторная съёмка существующего сектора создаёт новую партию.
+## Analysis and traceability
 
-Браузер не передаёт абсолютный путь компьютера операторa. Загрузка поэтому идёт
-через серверный `staged_import`: каждый файл отправляется отдельно вместе с
-безопасным относительным путём. Это позволяет показывать прогресс и повторять
-оборвавшуюся загрузку без одного гигантского multipart-запроса. При подтверждении:
+Choose a year, site and one or more sectors. The server creates a separate
+`analysis_run` per batch. Each run records the profile, algorithm version,
+calibration model, resolution model, actor and parameters. The links through
+`analysis_spectrum` and `nuclide_result` preserve the individual estimates.
+See the [analysis method](analysis-method.md).
 
-1. сервер заново разбирает файлы из staging, а не доверяет данным браузера;
-2. создаёт или находит объект и сектора по ручному паспорту;
-3. дедуплицирует неизменяемые байты глобально по SHA-256;
-4. сохраняет CSV/CHN, 1024 канала, координаты и заявленную калибровку;
-5. сохраняет `Cal` отдельно, а `Log` — только как аудиторский raw-файл;
-6. записывает QC-конфликты и единое событие аудита импорта.
+The batch view lists saved runs with their date, profile, algorithm and author.
+Opening a completed run retrieves its results without recomputing them.
+History uses server-side pagination ordered by `created_at DESC, id DESC`.
+Choose 10, 25, 50 or 100 items per page. Selection persists across pages
+for up to 100 runs per bulk export.
 
-Серии измерений автоматически разделяются при временном разрыве более 60 секунд.
-Это первичная техническая граница; пространственные развороты «змейки» будут
-уточняться уже перед rolling-анализом и не меняют исходный импорт.
+## Maps
 
-### Анализ — как интерпретировали спектры
+The point layer shows net CPS for the selected nuclide or total counts divided
+by live time. Clicking a point opens its spectrum. Diamonds mark reconstructed
+coordinates and can be hidden. The map reads the chosen run without updating it.
 
-`analysis_run` фиксирует профиль нуклидов, версии алгоритма, калибровки, модели
-разрешения и все параметры. Повторный анализ создаёт новые результаты
-и ничего не перезаписывает. Интерфейс группирует партии как `год → объект → сектор`
-и допускает мультивыбор; сервер всё равно создаёт отдельный `analysis_run` для
-каждого сектора, поэтому диагностика и отчёты секторов не смешиваются.
+For the surface layer, PGSS combines coincident positions using live-time weights.
+SciPy interpolates linearly in metric coordinates on a grid of up to 256 cells
+along its longer side. Cells outside the convex hull or beyond the search radius
+stay empty. For coincident or collinear points use the point and route layers.
+[Colour levels](map-legends.md) determine contour values.
 
-При выборе одной импортированной партии сектора интерфейс показывает все её
-сохранённые запуски с датой, профилем, алгоритмом и автором. Завершённый запуск
-с результатами открывается для просмотра диагностики и экспорта без пересчёта.
-Повторные импорты того же сектора имеют собственные списки запусков.
+The browser loads Plotly.js locally and can export a PNG without a map service.
+Spatial interpolation affects the display only. The underlying measurement
+estimates remain independent.
 
-### Экспорт — как показали результат
+## Reports and GIS compatibility
 
-Карта выбранного `analysis_run` использует исходный net CPS выбранного нуклида
-или общий CPS `total_counts/live_time_s`, одну точку на измерение. Координаты
-совпадают с GIS-выгрузкой; восстановленные позиции отмечены ромбами и могут быть
-исключены переключателем. Щелчок по точке открывает `analysis_spectrum` этого
-запуска. Данные карты не сохраняют новых результатов и не изменяют анализ.
+A CSV or Excel `export_run` records the file name, MIME type, bytes and SHA-256.
+It keeps mapping values distinct from fitted values. A stored report can be
+downloaded again. Multiple runs produce a ZIP with a distinct export ID per file.
 
-Сервер строит сетку SciPy LinearNDInterpolator в метрических координатах.
-Повторные позиции объединяются средним CPS с весами live time. Вне выпуклой
-оболочки и дальше выбранного радиуса от ближайшей точки остаётся NoData.
-При совпадающих или коллинеарных позициях доступны точки и маршрут. Размер
-сетки ограничен 256 по длинной стороне. Plotly.js cartesian 3.3.0 поставляется
-локально в `static/vendor` с лицензией MIT; картографические сервисы не нужны.
-Для SVG-стилей Plotly разрешены встроенные стили, при этом скрипты и соединения
-по-прежнему ограничены своим сервером. Полноэкранный просмотр и экспорт PNG
-выполняются в браузере.
+| Excel sheet | Contents |
+| --- | --- |
+| `ГИС` | One row per point, projected coordinates and a CPS column per selected nuclide |
+| `Паспорт` | Report and run metadata |
+| `Данные` | Source coordinates, recovered positions and flags, estimates, uncertainty, thresholds and QC |
 
-GIS-подстановка и формат файла относятся к `export_run`. В БД остаётся исходная
-оценка CPS каждой точки. Экспорт обязан хранить правило, версию, автора и время
-формирования. Сглаживание соседними спектрами не применяется: оно уничтожает
-локальные пики и искусственно уменьшает статистическую неопределённость.
+**Coordinate convention.** For legacy compatibility the exporter assigns EPSG:4284
+to the input longitude and latitude and projects to EPSG:28413 without a datum
+shift. Check that convention before combining the output with other GIS layers.
+Only the GIS representation interpolates missing positions and isolated coordinate
+outliers from nearby valid route points. Original coordinates remain available.
 
-## Идентичность оборудования
+## Delivery and access
 
-Рабочая сборка состоит из кристалла Luxium B390S LaBr3(Ce,Sr), PMT и DigiBASE.
-Серийники компонентов различаются. Текущая рабочая привязка:
+Users with export permissions can update the shared recipient list and select
+addresses for each delivery. A single report uses Excel and a batch uses ZIP.
+The attachment limit is 18 MiB. Delivery uses the configured SMTP service.
 
-| Система | DigiBASE | Кристалл | PMT | HV | Resolution @ 662 keV |
-|---|---|---|---|---:|---:|
-| ORTEC-10 | 23102855 | A24650 | XL4695 | 642 V | 2.06% |
-| ORTEC-11 | 23102856 | A24651 | XL4671 | 571 V | 2.09% |
-| ORTEC-12 | 23102857 | A24652 | XL4689 | 633 V | 2.13% |
-| ORTEC-13 | 23102858 | A24653 | XL4692 | 641 V | 2.15% |
+`report_delivery` records the actor, recipients, run and export IDs, attachment name,
+digest, time and status. `sent` means SMTP acceptance, `partial` means that some
+recipients were rejected and `failed` means no confirmation. The message and
+history use the same metadata snapshot, including site, sector, detector, dates,
+profile and archive members. Older entries may lack a snapshot.
 
-ORTEC-10 имеет историческую конфликтующую запись `23102852`; рабочая идентификация
-`23102855` основана на настройках, последовательности комплектов и совпадении HV.
-
-## Авторизация и аудит
-
-Вход выполняется одноразовым кодом на разрешённую почту `@nnc.kz`. Код хранится
-только как хеш, имеет короткий TTL, лимит попыток и одноразовое использование.
-
-Аудит связывает пользователя с импортом, ручным подтверждением метаданных,
-изменением справочников, запуском анализа и экспортом. Исторические результаты и
-пользователи не удаляются физически; доступ отключается флагом.
-
-CSV- и Excel-выгрузки создают отдельный `export_run`, сохраняют имя, MIME-тип,
-байты и SHA-256 файла, а также каждое выданное `mapping_value_cps`. Поэтому файл
-можно повторно скачать из истории без пересчёта. Excel содержит три вкладки:
-`ГИС` с одной строкой на точку, квадратными координатами и динамическими
-`CPS_<нуклид>` только для нуклидов выбранного запуска; `Паспорт`; `Данные` с WGS84,
-неопределённостью, порогом решения, MDA и QC. Для совместимости со старым отчётом
-`Y/X` вычисляются PostGIS в EPSG:28413 после назначения исходным lon/lat EPSG:4284
-без datum-сдвига. Пустые координаты и небольшие изолированные группы выбросов
-интерполируются по ближайшим достоверным точкам маршрута только в GIS-слое.
-Исходные WGS84, статус восстановления и восстановленные `Y/X` сохраняются на
-вкладке `Данные`; исходный `estimated_cps` не изменяется GIS-правилами.
-
-Массовая выгрузка принимает выбранные `analysis_run`: один запуск возвращает
-обычный файл, несколько — ZIP с отдельным отчётом на каждый запуск. Имена членов
-архива включают ID выгрузки, поэтому одинаковые имена секторов не перезаписываются.
-Каждый отдельный отчёт сохраняется в прежней истории выгрузок.
-
-`report_recipients` хранит общий список email-адресов; менять его могут роли с
-правом экспорта. Перед отправкой пользователь выбирает нужные адреса. Почтовая
-отправка использует те же SMTP-настройки, что авторизация; один сектор прикладывается
-как Excel, несколько — как ZIP. Лимит бинарного вложения — 18 МиБ.
-`report_delivery` фиксирует автора, выбранные адреса, ID запусков и выгрузок,
-имя и SHA-256 вложения, время и статус. `sent` означает принятие SMTP-сервером,
-`partial` — отказ части получателей, `failed` — отсутствие подтверждения.
-В локальной конфигурации письма поступают только в Mailpit; на Debian применяются
-серверные `SMTP_HOST/PORT/FROM/USER/PASSWORD/STARTTLS/SSL`.
-
-JSON-паспорт отправки сохраняется снимком: автор, время с часовым поясом,
-получатели, формат и режим выгрузки, список объектов/секторов, детекторы, даты и
-периоды измерений, профиль и версия алгоритма, имена файлов внутри архива и ID
-запусков/выгрузок. Тело письма формируется из этого же снимка; история показывает
-состав и раскрываемый паспорт. Старые отправки без снимка явно отмечены.
-
-История запусков использует серверную пагинацию, по умолчанию 10 записей;
-интерфейс позволяет выбрать 10/25/50/100. Пагинация охватывает все запуски,
-сначала выбираются ID текущей страницы, затем загружаются её результаты и
-выгрузки. Сортировка `created_at DESC, id DESC` стабилизирует порядок при равном
-времени. Выбранные для массового экспорта ID сохраняются при переходе между
-страницами, до 100 за одну выгрузку.
-
-## Развёртывание
-
-- Debian;
-- Python/FastAPI;
-- PostgreSQL + PostGIS;
-- фоновые задания для анализа и SMTP;
-- исходные файлы в `bytea` с SHA-256;
-- спектр в `int4[]`, а не 1024 строки.
+Authentication uses single-use email codes. See [access control](access-and-gk-data.md)
+and the [deployment guide](setup.md) for configuration.

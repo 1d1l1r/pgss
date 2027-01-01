@@ -5,7 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md LICENSE ./
 RUN pip install --no-cache-dir \
     "numpy>=2.0" "scipy>=1.13" \
     "alembic>=1.14" "fastapi>=0.115" "psycopg[binary]>=3.2" \

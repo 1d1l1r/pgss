@@ -1,112 +1,89 @@
-# Доступ и импортированные данные ГК
+# Access control and gamma-ray log imports
 
-## Пользователи
+[Overview](../README.md) · [Русский](ru/access-and-gk-data.md) · [Boreholes](chartmap.md) · [Angles](roseplot.md)
 
-Администратор открывает вкладку «Пользователи и доступ». В ней можно найти
-пользователя по почте, задать имя, активность учётной записи, статус администратора
-и доступ отдельно к трём рабочим разделам:
+The browser uses the abbreviation `ГК` for gamma-ray logging. The spectra,
+borehole and angular workspaces have separate permissions.
 
-| Уровень | Возможности |
+## Manage users
+
+Open **Пользователи и доступ** as an administrator. Search by email, edit the
+display name and account status, or assign a level for each workspace.
+
+| Level in the UI | Effective access |
 | --- | --- |
-| Скрыт | Раздел не показывается; его API возвращает 403 |
-| Только чтение | Открытие импортов и проектов, просмотр, выбор показателя и масштаба, скачивание доступных исходников и сохранённых файлов |
-| Управление | Импорт, сохранение проектов и шкал; для ПГСС также импорт спектров, запуск анализа, выгрузки и отправка отчётов |
+| Скрыт | Hidden workspace. Direct API access returns HTTP 403. |
+| Только чтение | View imports and projects, change the displayed metric or scale and download accessible originals and saved files. |
+| Управление | Import files, save views and scales. In the spectra workspace this includes analysis, exports and sending reports. |
 
-Новые пользователи после первого почтового входа получают чтение всех разделов.
-Администратор может создать учётную запись и назначить права до первого входа.
-Допустимы локальное имя ящика и адрес в настроенном домене `PGSS_EMAIL_DOMAIN`.
-Администратор системы имеет полный доступ независимо от уровней разделов.
+New users normally receive read access after their first email login. Administrators
+can preconfigure a mailbox name or an address in `PGSS_EMAIL_DOMAIN`.
+System administrators have full access across workspaces.
 
-Существующие роли сохраняют прежние действия до первого изменения доступа:
-оператор импортирует спектры; аналитик анализирует и выгружает; ГИС выгружает;
-права ГК остаются прежними. Поэтому рядом с такими пользователями есть пометка
-«Исходные права прежней роли». Сохранение строки задаёт явные уровни трёх
-разделов и заменяет прежний набор действий. Например, явное «Управление» ПГСС
-разрешает все действия ПГСС, а не только действие прежней роли.
+Legacy accounts retain their previous role permissions until edited. An operator
+may import spectra, an analyst may process and export, and a GIS user may export.
+Saving the row replaces those permissions with explicit levels for all three
+sections. Check the scope before granting management rights.
 
-Уровни хранятся в `user_section_access`, история до/после, автор и время —
-в `user_access_change`. Обе таблицы ссылаются на `app_user`. Правки защищены
-ревизией; устаревшая форма получает 409. История и список пользователей
-имеют настоящую серверную пагинацию. История доступна только администратору.
+The server checks permissions on every request. Disabling an account revokes
+sessions and outstanding login codes. Re-enabling it requires a fresh login.
+An administrator cannot disable their own account or remove the last active
+administrator. PostgreSQL serializes changes with an advisory lock and the server
+rechecks administrator status inside the transaction.
 
-Права проверяются сервером при каждом запросе; токен сессии не хранит устаревшие
-права. Отключение отзывает сессии и почтовые коды. После повторного включения
-нужен новый вход. Нельзя отключить себя или удалить полномочия последнего
-активного администратора. Обновления пользователей сериализованы advisory lock
-в PostgreSQL. Сам статус администратора также проверяется заново внутри этой
-транзакции. Интерфейс обновляет права после 403 и раз в минуту на видимой странице.
+`user_section_access` holds current permissions. `user_access_change` records
+the before and after values, actor and time. Stale revisions return HTTP 409.
+The user list and administrator-only history use server pagination. Visible clients
+refresh permissions once per minute and on HTTP 403.
 
-API: GET/POST `/api/admin/users`, PUT `/api/admin/users/{uuid}`,
-GET `/api/admin/access-history`. Мутации требуют Origin и CSRF, как остальной PGSS.
-`/api/auth/me` и результат проверки почтового кода содержат эффективные уровни
-и возможности. Скрытый раздел защищён также при прямом обращении к URL.
+## Save source files separately from views
 
-## Исходные данные скважин и углов
+1. In **Данные**, load spreadsheets or paste rows. The borehole workspace also
+   accepts DOCX in mixed batches. Review file errors, borehole names and group prefixes.
+2. Expand **Сохранить исходные данные в БД**. Supply a dataset name and site,
+   then optionally a survey date and note.
+3. Save the import. The server parses the original bytes again and applies the
+   supplied names. An invalid record or exceeded batch limit rolls back the save.
+4. Open **Импортированные данные** to filter by year, site and name. If there is
+   no survey date, the filter uses the import year. Each page contains 20 entries.
+5. Choose a metric, groups, colours and rendering options. Save a separate view
+   project for each interpretation of the same import.
 
-В «Данных» обоих разделов ГК появилась самостоятельная библиотека импортов.
+`gk_import_batch` stores the kind, metadata, author, date and parsed rows.
+`gk_raw_file` stores original bytes, name, size, digest, parser version,
+diagnostics and renames. Pasted data retain their UTF-8 source and parsing settings.
+Downloads check both workspace access and membership of the file in the batch.
 
-1. Добавить Excel-файлы (для скважин также DOCX, можно смешанной пачкой) или
-   применить ручную вставку. Проверить строки, названия
-   скважин / префиксы групп и замечания.
-2. Раскрыть «Сохранить исходные данные в БД», указать название набора, объект,
-   дату съёмки и примечание. Название и объект обязательны.
-3. Сохранить импорт. Сервер повторно читает исходные байты и применяет указанные
-   оператором названия; он не доверяет клиентскому массиву результатов.
-4. Открывать набор из «Импортированных данных» без повторной загрузки файлов.
-   Библиотеку можно фильтровать по году, объекту и названию. При отсутствии даты
-   съёмки год определяется годом импорта. Список разбит на страницы по 20.
-5. Выбрать показатель, группы, шкалу, интерполяцию и остальные параметры графика,
-   затем сохранить отдельный проект представления. Можно создать несколько
-   проектов одного импорта, включая разные показатели и способы отображения.
+A damaged file stays downloadable with the reason for exclusion. A dataset with
+no usable rows can be archived but cannot produce a chart. Missing readings,
+zeros and negative values remain distinct. Limits are 100 files, 10 MiB per file,
+100 MiB total and 10,000 usable rows. Text diagnostics are bounded at 1,000 per file
+and 200 summary notes. The original files remain intact.
 
-`gk_import_batch` хранит вид ГК, паспорт, автора, дату и неизменяемые разобранные
-строки. `gk_raw_file` хранит исходные байты каждого файла в `bytea`, имя, размер,
-SHA-256, версию парсера, разобранные данные, замечания и применённые переименования.
-У ручной вставки сохраняются её исходный UTF-8-текст и параметры разбора.
-Данные скважин и углов разделены полем `kind` и отдельными проверками доступа.
+A view stores `source_import_id` and a portable row snapshot. The server checks
+the snapshot against the import. Filters never delete rows. To change the source
+files or their metadata, create another import. Older view projects may contain
+only the parsed rows. Reimport the originals to archive their bytes.
+Opening a JSON project creates an independent view without claiming a local copy
+of the original files.
 
-Битый Excel/DOCX сохраняется с причиной исключения, не мешая другим файлам набора.
-Даже полностью непригодный набор можно сохранить и скачать его исходники;
-диаграмма для него не строится. Пропуски, нулевые и отрицательные CPS не
-перезаписываются. По каждому файлу можно раскрыть паспорт и скачать оригинал.
-Проверка доступа на скачивание учитывает и раздел, и принадлежность файла набору.
+## API and upgrades
 
-Лимиты: 100 файлов за импорт, 10 МиБ на файл, 100 МиБ суммарно, 10000 пригодных
-строк. Операция атомарна: превышение лимита или неверный паспорт откатывают
-новый набор целиком. При большом количестве замечаний полные исходники остаются
-доступны, а текстовые детали ограничены 1000 на файл / 200 сводными примечаниями.
+Mutations require the expected origin and CSRF token. `GET /api/auth/me`
+reports effective permissions. Use `chartmap` or `roseplot` as `{kind}`.
 
-Проект хранит `source_import_id` в документе и снимок строк для переносимости.
-Сервер сверяет его с импортом и отклоняет подмену исходных значений. Выбор точек
-и групп хранится в настройках; он не удаляет исходные строки. Метаданные исходных
-файлов в открытом импорте заблокированы. Для других исходников создаётся новый
-импорт. Поздний ответ сохранения не подменяет уже открытый пользователем проект.
+| Method | Path |
+| --- | --- |
+| GET, POST | `/api/admin/users` |
+| PUT | `/api/admin/users/{user_id}` |
+| GET | `/api/admin/access-history` |
+| GET, POST | `/api/gk/{kind}/imports` |
+| GET | `/api/gk/{kind}/import-options` |
+| GET | `/api/gk/{kind}/imports/{batch_id}` |
+| GET | `/api/gk/{kind}/imports/{batch_id}/files/{file_id}` |
 
-Старые проекты совместимы: они содержат сохранённые строки, но исходные байты
-Excel раньше не записывались. Чтобы получить для них полный импорт с оригиналами,
-нужно снова выбрать исходные файлы. JSON-проект при открытии создаёт автономную
-копию представления без утверждения, что исходные Excel уже есть в текущей БД.
-
-API: POST/GET `/api/gk/{chartmap|roseplot}/imports`,
-GET `/api/gk/{kind}/import-options`, GET `/api/gk/{kind}/imports/{uuid}`,
-GET `/api/gk/{kind}/imports/{uuid}/files/{file_uuid}`. API изменения и удаления
-сохранённого импорта не предусмотрен.
-
-## Обновление
-
-Изменения добавляют четыре таблицы, существующие данные не переписываются.
-При старте API таблицы и индексы создаются автоматически. Для ручного применения
-есть идемпотентный SQL `db/migrations/20261103_access_and_gk_imports.sql`.
-Новая установка содержит эти же определения в `db/schema.sql`.
-
-После получения новой версии достаточно пересобрать и перезапустить API:
-
-```bash
-git pull
-docker compose up -d --build api
-```
-
-Проверки: отдельные уровни доступа действующей сессии, отзыв сессий, последний
-администратор, конфликт ревизий, аудит, точное восстановление байтов и SHA-256,
-битые файлы, ограничения импорта, отсутствие подмены строк из проекта,
-фильтры библиотеки и защита от позднего ответа сохранения.
+There are no routes to edit or delete a saved source import. New databases
+use the [schema](../db/schema.sql). The API initializes the four access and
+import tables and indexes at startup. For managed upgrades, review the
+[idempotent migration](../db/migrations/20261103_access_and_gk_imports.sql)
+and back up the database before applying changes.

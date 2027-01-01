@@ -1,142 +1,100 @@
-# PGSS
+# PGSS · Field gamma spectrometry
 
-Новое ядро импорта и версионной обработки полевых гамма-спектров.
+[Русский](README.ru.md) · [Run the example](#run-the-example) · [Analysis method](docs/analysis-method.md) · [Web setup](docs/setup.md) · [Contributing](CONTRIBUTING.md)
 
-Проект не изменяет содержимое `SAMPLE`: старые исходники и реальные файлы используются
-только как эталонные входные данные.
+PGSS reads field gamma spectra, estimates the net Cs-137 count rate at each survey point
+and lets an analyst trace a point on a map back to its spectrum, calibration and source file.
+Each new analysis has its own record, so an earlier run remains available for comparison.
 
-## Что уже реализовано
+![Synthetic spectrum showing the Cs-137 peak near channel 288 and an estimated net rate of 19.06 CPS](docs/synthetic-spectrum.svg)
 
-- прямое чтение ORTEC CHN без старой ошибки смещения каналов;
-- чтение полевого CSV с 1024 каналами и координатами;
-- чтение старого CSV, полученного из CHN;
-- классификация рабочих файлов, `Cal` и `Log`;
-- предварительный просмотр одного сектора и мультисекторной папки;
-- SHA-256 и фиксация заявлений из имени файла без доверия к ним;
-- первичный фит линии Cs-137 в калибровочном спектре;
-- PostgreSQL/PostGIS-схема для неизменяемого импорта, версионного анализа и аудита.
-- проверенная почтовая авторизация `@nnc.kz` с OTP, rate limit, HttpOnly-cookie и CSRF.
-- браузерная загрузка папок без доверия к клиентскому абсолютному пути;
-- ручной паспорт объекта, детектора, режима съёмки и секторов;
-- сохранение исходных байтов, 1024 каналов, координат, `Cal`, `Log` и QC в PostgreSQL;
-- минимальный экран предпросмотра одного или нескольких секторов.
-- первый версионный профиль обработки Cs-137 в net CPS;
-- фит всех `Cal`, временная интерполяция gain и энергетическое выравнивание спектров;
-- резервная affine-калибровка по внутренним особенностям LaBr3 временными блоками,
-  если в секторе нет пригодного `Cal`;
-- независимый расчёт каждой точки без пространственного размазывания соседними спектрами;
-- стандартная неопределённость, decision threshold, detection limit и признак обнаружения;
-- веб-запуск анализа по выбранной импортированной партии без перезаписи старых результатов.
-- навигация обработки по году и объекту с мультивыбором секторов; каждый сектор
-  получает отдельный запуск и отдельные выгрузки;
-- пакетное скачивание ZIP с отдельным Excel/CSV на каждый сектор, включая выбор
-  нескольких прежних запусков в истории;
-- общий список почтовых получателей в настройках, выбор адресов для отправки
-  Excel-отчётов и история принятия писем SMTP-сервером;
-- экран диагностики калибровки: происхождение опор, центроиды, offset, gain, deviance,
-  QC и график дрейфа.
-- интерактивный график каждого спектра с масштабом, каналами/энергией и режимами
-  линии или плотно прилегающих импульсных столбиков;
-- карты выбранной обработки по общему CPS и отдельным нуклидам: точки, маршрут,
-  линейная поверхность, изолинии, обозначение восстановленных координат и переход
-  к спектру щелчком по точке; просмотр без интернета и сохранение карты в PNG;
-- фиксированные шкалы карты из семи файлов Surfer LVL: CPS, Cs, Eu, U и три
-  диапазона Am; редактор границ, цветов и непрозрачности, добавление уровней,
-  сохранение общих шкал в БД и выбор шкалы по умолчанию для показателя;
-- отдельная вкладка «ГК (Скважины)» для цветных профилей скважин: мультизагрузка XLS/XLSX,
-  переключение CPS-столбцов, ручной ввод, контроль глубин и пропусков,
-  настраиваемые шкалы, экспорт PNG/SVG/CSV и проекты в PostgreSQL/JSON;
-- вкладка «ГК (По углам)»: полярные диаграммы выбранного CPS, мультизагрузка
-  Excel, явная обработка повторов угла, единый масштаб, настраиваемая ориентация,
-  общая библиотека шкал, пагинация, экспорт PNG/SVG/CSV и отдельные проекты;
-- администрирование пользователей: отдельные уровни «скрыт / чтение / управление»
-  для каждого раздела, блокировка учётных записей и история изменений;
-- библиотека неизменяемых импортов ГК с исходными Excel в PostgreSQL, SHA-256,
-  паспортом, фильтрами по году/объекту и отдельными проектами представления;
-- версионный экспорт всех результатов в CSV и Excel. Первая вкладка Excel готова
-  для ГИС: одна строка на точку, квадратные координаты зоны 13 и динамические
-  CPS-столбцы только для выбранных нуклидов. Паспорт и полные WGS84/QC/MDA-данные
-  находятся на отдельных вкладках. Пропущенные и изолированные координатные
-  выбросы восстанавливаются по соседним точкам только в GIS-представлении;
+*One simulated measurement. The dashed line marks 661.657 keV at the fitted gain.
+Green bars highlight channels within 14 keV of that energy.*
 
-## Быстрый запуск без установки
+**Scope.** PGSS is a research tool under development. The current analysis profile reports
+counts per second (CPS). Activity, concentration and dose require additional information.
+The example below checks the software workflow. Each instrument and survey protocol
+requires independent validation before operational use.
 
-```powershell
-$env:PYTHONPATH = "src"
-python -m pgss.cli parse "SAMPLE\Files\0 см.Chn"
-python -m pgss.cli preview-single "SAMPLE\Files\Sectors\101-X10" --sector 101-X10 --detector ORTEC-12
-python -m pgss.cli preview-multi "SAMPLE\Files\Sectors" --detector ORTEC-12
+## Run the example
+
+Use Python 3.11 or later. The example needs NumPy and SciPy only.
+After installation it runs offline without a database, account or field files.
+
+```sh
+git clone https://github.com/1d1l1r/pgss.git
+cd pgss
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+python examples/synthetic_survey.py
 ```
 
-Проверка:
+In Windows PowerShell, replace the activation line with `.\.venv\Scripts\Activate.ps1`.
 
-```powershell
-$env:PYTHONPATH = "src"
-python -m unittest discover -s tests -v
+The [example](examples/synthetic_survey.py) generates an ORTEC CHN calibration file and a
+1,024-channel field CSV using a fixed random seed. It estimates the gain from the calibration
+peak and fits the field spectrum in its original channels. A reference run produced
+
+```text
+Synthetic Cs-137 | 1024 channels | 30 s live time
+Fitted gain       2.2999 keV/channel
+Simulated signal  18.00 CPS
+Estimated signal  19.06 CPS
+Std. uncertainty  0.90 CPS
+Detected          True
 ```
 
-## Веб-интерфейс и API
+The simulated counts include Poisson noise. The estimate can differ from the input rate.
+For a closer look, keep the files in a **new** directory and inspect them using the CLI.
 
-После установки web-зависимостей и заполнения `.env`:
-
-```powershell
-uvicorn pgss.web.app:create_app --factory --host 0.0.0.0 --port 8010
+```sh
+python examples/synthetic_survey.py --save outputs/demo
+pgss preview-single outputs/demo
+pgss parse outputs/demo/Cal/Cal_demo_01012000120000.Chn --fit-cs137
+pgss parse outputs/demo/demo_01012000120100.csv
 ```
 
-После запуска интерфейс доступен на корневом URL. Оператор выбирает папку локально;
-браузер загружает файлы с безопасными относительными путями во временное хранилище.
-Далее сервер показывает предпросмотр и только после явного подтверждения создаёт
-`import_job`, партии, неизменяемые raw-файлы, измерения, калибровки и QC.
+The preview should report one measurement, one calibration and a `ready` status.
+Use `pgss preview-multi <folder>` to discover multiple sectors.
 
-Реализованы API авторизации, справочник детекторов и пофайловая staging-загрузка.
-Почтовая схема адаптирована из проверенного проекта `gsas`:
-код действует 10 минут, повторная отправка разрешена через минуту, сессия — 30 дней.
+## Choose a workflow
 
-Первый администратор задаётся до запуска через `PGSS_BOOTSTRAP_ADMINS`. Остальные
-новые пользователи получают роль `viewer`; импорт разрешён ролям `operator` и `admin`.
+| Task | Input | Output |
+| --- | --- | --- |
+| Inspect spectra from the command line | ORTEC CHN, field CSV or legacy CSV | JSON summary, file roles and quality flags |
+| Process a survey in the web app | Sector folders with measurements and optional calibration files | Cs-137 net CPS, uncertainty, detection results, calibration diagnostics and maps |
+| Compare boreholes | XLS, XLSX, DOCX or pasted rows | Depth profiles, original values in CSV and shareable plots |
+| Compare measurement directions | XLS, XLSX or pasted rows | Polar plots by group, original rows and view settings |
 
-## Docker/PostGIS
+The browser interface is in Russian. The [setup guide](docs/setup.md) covers FastAPI,
+PostgreSQL/PostGIS, local email capture and the interface labels. The CLI and numerical
+core work independently of the web service.
 
-```bash
-cp .env.example .env
-# Укажите свои пароли, PGSS_SECRET, HTTPS-адрес PGSS_ORIGIN,
-# SMTP и PGSS_BOOTSTRAP_ADMINS в .env перед запуском.
-docker compose up --build
-```
+## Documentation
 
-Локальный демонстрационный стенд с перехватом писем:
+| Guide | What it covers |
+| --- | --- |
+| [Analysis method](docs/analysis-method.md) | Calibration, fitting, fallback methods, thresholds and interpretation |
+| [Architecture](docs/architecture.md) | Source files, versioned runs, GIS exports and reporting |
+| [Map legends](docs/map-legends.md) | Thresholds, colours and shared presets |
+| [Borehole profiles](docs/chartmap.md) | Depth conventions, missing rows, interpolation and DOCX |
+| [Angular plots](docs/roseplot.md) | Orientation, repeated angles and signed readings |
+| [Access and imports](docs/access-and-gk-data.md) | Permissions, original files, view projects and migrations |
+| [Database schema](db/schema.sql) | Tables and integrity constraints |
+| [Contributor guide](CONTRIBUTING.md) | Local tests, synthetic fixtures and review checklist |
 
-```powershell
-$env:PGSS_ENV_FILE = ".env.local"
-docker compose -f compose.yaml -f compose.dev.yaml up --build -d
-```
+## Data and attribution
 
-- PGSS: `http://127.0.0.1:8010`
-- Mailpit: `http://127.0.0.1:8025`
-- демонстрационный логин: `demo` (письмо с кодом появляется в Mailpit)
+Use synthetic inputs for public examples and bug reports. Keep original survey files,
+coordinates, credentials and exported reports out of Git. See the [reporting guide](SECURITY.md).
 
-При первом создании тома PostgreSQL выполняются `db/schema.sql` и
-`db/seed-detectors.sql`.
+When reporting results, record the Git commit, analysis profile, calibration source,
+detector configuration and run ID. Include the input provenance and any GIS export rules.
+The [citation guide](CITATION.md) gives a reproducibility checklist.
 
-Для разработки сквозной PostgreSQL-тест включается переменной:
+## License
 
-```powershell
-$env:POSTGRES_PASSWORD = "local-test-password"
-docker compose -f compose.yaml -f compose.test.yaml up -d db
-$env:PGSS_TEST_DATABASE_URL = "postgresql+psycopg://pgss:local-test-password@127.0.0.1:55432/pgss"
-python -m unittest tests.test_postgres_import -v
-```
+PGSS is licensed under the [Apache License, Version 2.0](LICENSE).
 
-## Документация
-
-- [Архитектура](docs/architecture.md)
-- [Обработка спектров](docs/analysis-method.md)
-- [Схема PostgreSQL/PostGIS](db/schema.sql)
-- [Профили скважин](docs/chartmap.md)
-- [ГК по углам](docs/roseplot.md)
-- [Доступ пользователей и хранение исходников ГК](docs/access-and-gk-data.md)
-
-Локальные `.env`-файлы, полевые исходники `SAMPLE` и сформированные документы/
-скриншоты `outputs` в Git не включаются. Шаблон `.env.example` включён.
-На чистом клоне тесты, которым нужны локальные полевые файлы, помечаются `skipped`;
-остальные выполняются обычным `python -m pytest -q` после установки `.[web,dev]`.
+The bundled Plotly.js distribution carries its own [MIT licence](src/pgss/web/static/vendor/plotly-LICENSE.txt).

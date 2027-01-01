@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="370" viewBox="0 0 1120 370" font-family="DejaVu Sans, sans-serif">
+<title>Synthetic field spectrum and fitted Cs-137 net count rate</title>
+<rect width="1120" height="370" rx="15" fill="#0e2034"/>
+<text x="34" y="42" fill="#f1f8ff" font-size="23" font-weight="bold">Synthetic field spectrum</text>
+<text x="34" y="69" fill="#97b5cb" font-size="16" >Counts per channel</text>
+<path d="M73 299 L706 299" stroke="#284057" />
+<text x="59" y="304" fill="#97b5cb" font-size="15" text-anchor="end">0</text>
+<path d="M73 248 L706 248" stroke="#284057" />
+<text x="59" y="253" fill="#97b5cb" font-size="15" text-anchor="end">30</text>
+<path d="M73 197 L706 197" stroke="#284057" />
+<text x="59" y="202" fill="#97b5cb" font-size="15" text-anchor="end">60</text>
+<path d="M73 146 L706 146" stroke="#284057" />
+<text x="59" y="151" fill="#97b5cb" font-size="15" text-anchor="end">90</text>
+<path d="M73 95 L706 95" stroke="#284057" />
+<text x="59" y="100" fill="#97b5cb" font-size="15" text-anchor="end">120</text>
+<rect x="80.5" y="287.1" width="9" height="11.899999999999977" fill="#649aca"/>
+<rect x="91.5" y="280.3" width="9" height="18.69999999999999" fill="#649aca"/>
+<rect x="102.5" y="276.9" width="9" height="22.100000000000023" fill="#649aca"/>
+<rect x="113.5" y="280.3" width="9" height="18.69999999999999" fill="#649aca"/>
+<rect x="124.5" y="282" width="9" height="17" fill="#649aca"/>
+<rect x="135.5" y="287.1" width="9" height="11.899999999999977" fill="#649aca"/>
+<rect x="146.5" y="283.7" width="9" height="15.300000000000011" fill="#649aca"/>
+<rect x="157.5" y="283.7" width="9" height="15.300000000000011" fill="#649aca"/>
+<rect x="168.5" y="280.3" width="9" height="18.69999999999999" fill="#649aca"/>
+<rect x="179.5" y="282" width="9" height="17" fill="#649aca"/>
+<rect x="190.5" y="283.7" width="9" height="15.300000000000011" fill="#649aca"/>
+<rect x="201.5" y="273.5" width="9" height="25.5" fill="#649aca"/>
+<rect x="212.5" y="270.1" width="9" height="28.899999999999977" fill="#649aca"/>
+<rect x="223.5" y="290.5" width="9" height="8.5" fill="#649aca"/>
+<rect x="234.5" y="282" width="9" height="17" fill="#649aca"/>
+<rect x="245.5" y="276.9" width="9" height="22.100000000000023" fill="#649aca"/>
+<rect x="256.5" y="273.5" width="9" height="25.5" fill="#649aca"/>
+<rect x="267.5" y="280.3" width="9" height="18.69999999999999" fill="#649aca"/>
+<rect x="278.5" y="283.7" width="9" height="15.300000000000011" fill="#649aca"/>
+<rect x="289.5" y="280.3" width="9" height="18.69999999999999" fill="#649aca"/>
+<rect x="300.5" y="283.7" width="9" height="15.300000000000011" fill="#649aca"/>
+<rect x="311.5" y="276.9" width="9" height="22.100000000000023" fill="#649aca"/>
+<rect x="322.5" y="276.9" width="9" height="22.100000000000023" fill="#66e1c3"/>
+<rect x="333.5" y="259.9" width="9" height="39.10000000000002" fill="#66e1c3"/>
+<rect x="344.5" y="237.8" width="9" height="61.19999999999999" fill="#66e1c3"/>
+<rect x="355.5" y="197" width="9" height="102" fill="#66e1c3"/>
+<rect x="366.5" y="193.60000000000002" width="9" height="105.39999999999998" fill="#66e1c3"/>
+<rect x="377.5" y="127.30000000000001" width="9" height="171.7" fill="#66e1c3"/>
+<rect x="388.5" y="106.9" width="9" height="192.1" fill="#66e1c3"/>
+<rect x="399.5" y="127.30000000000001" width="9" height="171.7" fill="#66e1c3"/>
+<rect x="410.5" y="178.3" width="9" height="120.69999999999999" fill="#66e1c3"/>
+<rect x="421.5" y="231" width="9" height="68" fill="#66e1c3"/>
+<rect x="432.5" y="231" width="9" height="68" fill="#66e1c3"/>
+<rect x="443.5" y="256.5" width="9" height="42.5" fill="#66e1c3"/>
+<rect x="454.5" y="275.2" width="9" height="23.80000000000001" fill="#649aca"/>
+<rect x="465.5" y="282" width="9" height="17" fill="#649aca"/>
+<rect x="476.5" y="278.6" width="9" height="20.399999999999977" fill="#649aca"/>
+<rect x="487.5" y="280.3" width="9" height="18.69999999999999" fill="#649aca"/>
+<rect x="498.5" y="287.1" width="9" height="11.899999999999977" fill="#649aca"/>
+<rect x="509.5" y="280.3" width="9" height="18.69999999999999" fill="#649aca"/>
+<rect x="520.5" y="283.7" width="9" height="15.300000000000011" fill="#649aca"/>
+<rect x="531.5" y="268.4" width="9" height="30.600000000000023" fill="#649aca"/>
+<rect x="542.5" y="280.3" width="9" height="18.69999999999999" fill="#649aca"/>
+<rect x="553.5" y="285.4" width="9" height="13.600000000000023" fill="#649aca"/>
+<rect x="564.5" y="276.9" width="9" height="22.100000000000023" fill="#649aca"/>
+<rect x="575.5" y="278.6" width="9" height="20.399999999999977" fill="#649aca"/>
+<rect x="586.5" y="266.7" width="9" height="32.30000000000001" fill="#649aca"/>
+<rect x="597.5" y="280.3" width="9" height="18.69999999999999" fill="#649aca"/>
+<rect x="608.5" y="288.8" width="9" height="10.199999999999989" fill="#649aca"/>
+<rect x="619.5" y="282" width="9" height="17" fill="#649aca"/>
+<rect x="630.5" y="287.1" width="9" height="11.899999999999977" fill="#649aca"/>
+<rect x="641.5" y="276.9" width="9" height="22.100000000000023" fill="#649aca"/>
+<rect x="652.5" y="287.1" width="9" height="11.899999999999977" fill="#649aca"/>
+<rect x="663.5" y="278.6" width="9" height="20.399999999999977" fill="#649aca"/>
+<rect x="674.5" y="285.4" width="9" height="13.600000000000023" fill="#649aca"/>
+<rect x="685.5" y="271.8" width="9" height="27.19999999999999" fill="#649aca"/>
+<text x="85" y="323" fill="#97b5cb" font-size="15" text-anchor="middle">260</text>
+<text x="195" y="323" fill="#97b5cb" font-size="15" text-anchor="middle">270</text>
+<text x="305" y="323" fill="#97b5cb" font-size="15" text-anchor="middle">280</text>
+<text x="415" y="323" fill="#97b5cb" font-size="15" text-anchor="middle">290</text>
+<text x="525" y="323" fill="#97b5cb" font-size="15" text-anchor="middle">300</text>
+<text x="635" y="323" fill="#97b5cb" font-size="15" text-anchor="middle">310</text>
+<text x="390" y="350" fill="#97b5cb" font-size="16" text-anchor="middle">Channel</text>
+<path d="M389.54971357761696 85 L389.54971357761696 299" stroke="#ffc672" stroke-width="2" stroke-dasharray="5 5"/>
+<text x="402.54971357761696" y="87" fill="#ffc672" font-size="17" >661.657 keV</text>
+<path d="M745 36 L745 335" stroke="#32506a" />
+<text x="780" y="49" fill="#66e1c3" font-size="16" font-weight="bold">Cs-137   /   NET COUNT RATE</text>
+<text x="777" y="122" fill="#f1f8ff" font-size="55" font-weight="bold">19.06</text>
+<text x="968" y="121" fill="#97b5cb" font-size="24" >CPS</text>
+<path d="M780 148 L1082 148" stroke="#284057" />
+<text x="780" y="177" fill="#97b5cb" font-size="17" >Std. uncertainty</text>
+<text x="1082" y="177" fill="#f1f8ff" font-size="17" text-anchor="end">0.90 CPS</text>
+<path d="M780 195 L1082 195" stroke="#284057" />
+<text x="780" y="224" fill="#97b5cb" font-size="17" >Input signal</text>
+<text x="1082" y="224" fill="#f1f8ff" font-size="17" text-anchor="end">18.00 CPS</text>
+<path d="M780 242 L1082 242" stroke="#284057" />
+<text x="780" y="271" fill="#97b5cb" font-size="17" >Live time</text>
+<text x="1082" y="271" fill="#f1f8ff" font-size="17" text-anchor="end">30 s</text>
+<path d="M780 289 L1082 289" stroke="#284057" />
+<text x="780" y="318" fill="#97b5cb" font-size="17" >Channels</text>
+<text x="1082" y="318" fill="#f1f8ff" font-size="17" text-anchor="end">1,024</text>
+</svg>

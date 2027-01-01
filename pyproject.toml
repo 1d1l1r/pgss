@@ -1,20 +1,23 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pgss"
 version = "0.1.0"
-description = "Versioned ingestion and analysis core for field gamma spectra"
+description = "Field gamma spectrometry with versioned Cs-137 analysis, survey maps and gamma-ray logs"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
+keywords = ["gamma-spectrometry", "spectroscopy", "gamma-logging", "postgis"]
 dependencies = [
     "numpy>=2.0",
     "scipy>=1.13",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.8"]
+dev = ["pytest>=8", "ruff>=0.8", "httpx>=0.27,<1"]
 web = [
     "alembic>=1.14",
     "fastapi>=0.115",
@@ -27,6 +30,11 @@ web = [
     "xlrd>=2.0.1,<3",
     "openpyxl>=3.1,<4",
 ]
+
+[project.urls]
+Repository = "https://github.com/1d1l1r/pgss"
+Documentation = "https://github.com/1d1l1r/pgss#documentation"
+Issues = "https://github.com/1d1l1r/pgss/issues"
 
 [project.scripts]
 pgss = "pgss.cli:main"

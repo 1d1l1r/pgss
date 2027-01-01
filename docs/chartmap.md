@@ -1,194 +1,104 @@
-# ChartMap
+# Gamma-ray logs by depth
 
-Утилита из `SAMPLE/Source/ChartMap/ChartMap.py` перенесена в отдельную вкладку
-авторизованного PGSS. Исходный скрипт и пример `1267_1B.xls` не изменяются.
-В интерфейсе раздел называется «ГК (Скважины)». Полярные диаграммы прежнего
-RosePlot вынесены в отдельную вкладку «ГК (По углам)», см. `roseplot.md`.
+[Overview](../README.md) · [Русский](ru/chartmap.md) · [Angular plots](roseplot.md)
 
-## Данные
+Open **ГК (Скважины)** to compare count rates along boreholes. The PGSS
+implementation was written independently using ChartMap as a functional reference.
 
-Можно выбрать несколько XLS/XLSX и затем добавить следующую пачку. Файлы читаются
-последовательно, каждый не больше 10 МиБ; в одном проекте до 10000 измерений.
-Ошибка одного файла не отменяет прочитанные файлы. Поддерживаются таблицы с
-`Имя_файла` или числовой `Глубина` и столбцами `CPS_*` / `Общий CPS`.
-Служебные листы без таких заголовков не рассматриваются. Для XLS используется xlrd,
-для XLSX — openpyxl в read-only/data-only режиме без внешних ссылок. Формулы
-не вычисляются: доступны только сохранённые значения; отсутствующий кэш даёт пропуск.
+## Import measurements
 
-Форма имени `0 см` задаёт глубину, а объект и скважина первоначально берутся из
-имени Excel: `1267_1B.xls` → объект `1267`, скважина `1B`. Названия можно поправить
-в интерфейсе до построения и сохранения. Строки с идентификаторами
-`Объект_Скважина_Глубина` также распознаются. Неизвестные имена не превращаются
-в порядковые глубины.
+Use **Добавить Excel / DOCX** to select up to 100 files at once. Mixed XLS, XLSX
+and DOCX batches are supported. Files are read sequentially, with a 10 MiB limit
+per file and 10,000 usable measurements per project. Review exclusions before saving.
+A bad file leaves the other parsed files available.
 
-Сохраняются источник (файл/лист/строка), глубина и все распознанные показатели.
-MDA не включается в показатели CPS. Если прежнее ПО уже записало подстановку
-CPS=MDA, ChartMap показывает записанный CPS и предупреждает о невозможности
-автоматически восстановить исходную оценку.
+| Input | Interpretation |
+| --- | --- |
+| Excel | Sheets need `Имя_файла` or numerical `Глубина` plus `CPS_*` or `Общий CPS`. Unrelated sheets are skipped. |
+| Depth like `0 см` | The workbook name supplies the site and borehole. For example, `1267_1B.xls` gives site 1267 and borehole 1B. |
+| Full identifier | `site_borehole_depth` supplies all three fields. Unrecognized names never become sequential depths. |
+| Pasted rows | Paste an identifier and value, a column with start and step, or four columns for site, borehole, depth and value. Decimal commas are accepted. |
 
-Доступны прежние режимы ручного ввода: идентификатор со значением и столбец значений
-с объектом, скважиной, стартом и шагом. Дополнительно можно вставить четыре
-столбца из Excel или CSV: объект, скважина, глубина, значение. Поддерживается
-десятичная запятая. Ошибочная или пустая строка в столбцовом режиме занимает свою
-глубину: следующие измерения не сдвигаются вверх. Пустые клетки показателя остаются
-пропусками; ноль и отрицательное значение сохраняются.
+The reader uses xlrd for XLS and openpyxl in read-only, data-only mode for XLSX.
+A formula needs a cached result. Each record retains the file, sheet, row, depth
+and available metrics. MDA columns are excluded from the metric list. An older
+report that replaced a reading with an MDA value cannot recover that reading here.
 
-## Отображение
+Empty or invalid rows in a pasted column still occupy their depth, keeping later
+readings aligned. Missing cells remain gaps. Zero and negative values are retained.
 
-Скважины располагаются в порядке добавления. Горизонтальная ось категориальная,
-она не задаёт расстояния между скважинами. Разные объекты с одинаковым номером
-скважины имеют разные внутренние ключи. Повторы одной глубины внутри скважины
-блокируют построение до исправления названий или исключения файла; автоматического
-усреднения нет. При ошибке старый график очищается, чтобы не выдавать его за новый.
+### DOCX tables
 
-По умолчанию каждая глубина показана цветной ячейкой заданной высоты, с центром
-на измерении и отсечением у поверхности 0 см. Высота уменьшается при более тесных
-соседних точках, чтобы ячейки не перекрывались. Эта высота — параметр графики,
-не утверждение о толщине измеренного слоя.
+Use ordinary two-column tables with an optional header, for example `101_3_10`
+and `2,94`. If the first cell contains only a depth such as `10 см`, the document
+name supplies the site and borehole. A full identifier in a row takes precedence.
+The suffix in `101_3_Cs.docx` gives `CPS_Cs`. Am, Eu and U work the same way.
+An unknown suffix defaults to `Значение`. Editing a metric name leaves the units
+unchanged. Use **Из таблицы** to retain multiple borehole names within one file.
 
-Совместимый режим рисует значение от его глубины до следующей; толщина последнего
-интервала задаётся явно. Чекбокс «Плавный градиент по глубине» включает
-линейную интерполяцию значений между
-соседними пригодными точками. Через явный пропуск или разрыв больше заданного
-предела интерполяции нет. За крайние глубины она не продолжается. Исходные точки
-можно включить отдельным чекбоксом; изолированные пригодные измерения всегда
-остаются точками. Интерполированные ячейки подписаны в подсказках.
-Регулятор «Плавность / детализация» задаёт 1–100 цветовых ячеек между
-измерениями (по умолчанию 20). Это детализация линейного перехода, без
-усреднения и изменения исходных CPS. В плавном режиме скрываются границы ячеек,
-а цвета переходят между уровнями шкалы; после отключения восстанавливается
-выбранное дискретное представление и режим цветовых интервалов. Старые проекты
-с `render-mode=linear` открываются с включённым новым чекбоксом.
+A usable identifier with a missing value leaves a gap. A bad identifier produces
+an exclusion note. Separate documents for different metrics may share depths.
+Each plot and CSV selects one metric. Duplicate depths within the same metric
+and borehole require correction or exclusion.
 
-Чекбокс «Сплошные цветовые интервалы» включает отдельное представление без
-плавных переходов: значение каждого измерения занимает участок от своей глубины
-до следующей, а цвет берётся строго из фиксированных интервалов заданной шкалы.
-Промежуточные оттенки не создаются, линии между ячейками отключены. Последний
-участок имеет заданную в форме высоту; это параметр графики. Пустое значение
-оставляет пропуск на своём участке. Измерения и экспорт исходных значений не
-меняются. Этот режим и плавный градиент взаимно исключаются; настройки шкалы,
-выбор скважин, PNG/SVG и сохранение проекта работают как обычно. В старых
-проектах новый режим выключен.
+Limits include 20 tables and 40 MB of uncompressed document data. Merged and
+nested tables and binary DOC files are unsupported. The parser does not launch
+Word, execute macros or follow external links. Rejected documents in a saved
+import remain available with the reason for exclusion.
 
-Шкала бывает автоматической, ступенчатой с фиксированными границами или градиентом
-через заданные уровни. Неравномерные границы градиента используют числовые
-расстояния, а ступенчатая легенда — одинаковые по высоте цветовые интервалы.
-Границы относятся к начинающемуся на них интервалу. Можно взять исходную шкалу
-ChartMap или сохранённые шкалы карт PGSS и затем менять их локально в проекте,
-не перезаписывая общие шкалы. Свою шкалу можно сохранить с названием в общую
-библиотеку ChartMap, затем выбирать её в других проектах, обновлять или создавать
-копию. Сохраняются границы, цвета, прозрачность и режим `steps`/`gradient`.
-Готовые шкалы карт служат образцами: изменение из ChartMap сохраняется новой
-шкалой и не меняет настройки карт секторов. Настройки уже сохранённого проекта
-остаются самостоятельным снимком, изменения библиотеки их не подменяют.
+## Read the plot
 
-Для заданной шкалы есть три опции, сохраняемые в проекте и JSON:
+Boreholes follow insertion order. Horizontal separation is categorical, with distinct
+keys for identical borehole numbers at different sites. Resolve duplicate depths
+before plotting. An error clears the previous plot.
 
-- «Обрезать шкалу по максимуму данных»: скрывает верх шкалы, не меняя цвет
-  ни одного значения. Максимум берётся по исходным измерениям выбранных скважин
-  для текущего показателя. Ступенчатая легенда оставляет весь интервал с максимумом;
-  градиент заканчивается на ближайшей заданной границе не ниже максимума:
-  например, для максимума 18,8 верх легенды — 20, без добавления уровня 18,8.
-  Если максимум совпадает с границей, используется она же; при нулевых данных
-  сохраняется первый полный интервал. Выше последнего уровня остаётся крайний цвет.
-- «Интервальная легенда: первый интервал от 0»: подписи вида «0 – < 5»,
-  «5 – < 7» и одинаковая высота интервалов доступны и при плавном графике.
-  При этом график сохраняет числовую привязку цветов, а сама легенда показывает
-  соответствующие плавные переходы внутри интервалов. При обрезке верхний
-  интервал заканчивается на заданной границе, без дробной подписи максимума. У шкал с отрицательной
-  первой границей сохраняется подпись нижнего открытого интервала.
-- «Дискретные цвета легенды»: на плавном профиле легенда состоит из однотонных
-  блоков заданных цветов, без плавных переходов внутри блоков. Сама интерполяция
-  профиля и числовая привязка цветов графика сохраняются. Работает вместе с
-  обрезкой по верхней заданной границе и выбором первой подписи «от 0»; без второй
-  опции первая подпись остаётся «< N». В дискретном профиле легенда уже однотонная,
-  поэтому чекбокс доступен только при градиентном цвете графика. PNG/SVG включают
-  выбранный вид легенды, дополнительной обработки в редакторе изображений не требуется.
-  Дискретная легенда сохраняет весь интервал, содержащий максимум: при границах
-  0, 5, 10, 20, 50 и максимуме 37 остаётся блок 20–50. Если максимум точно равен
-  границе, её цвет также остаётся, как в дискретном профиле; обрезка плавной
-  числовой шкалы не исключает этот цвет из отдельной легенды.
+| Mode | Geometry |
+| --- | --- |
+| Centred cells | A cell centres on the measurement, clips at the surface and shrinks if neighbours would overlap. Its height is a drawing parameter. |
+| Intervals | A value spans its depth to the next measurement. Specify the final interval height. |
+| Solid colour intervals | Each interval uses one fixed class without a border. A missing value leaves the whole interval empty. |
+| Smooth depth gradient | Linear interpolation joins valid neighbours within the gap limit. It stops at missing readings and at the ends of the measured range. |
 
-Все три опции выключены у прежних проектов. В автоматическом режиме используются
-обычные минимум/максимум и автоматическая палитра; опции относятся к заданным
-уровням. Нули и отрицательные исходные значения не изменяются; крайний цвет,
-как и прежде, продолжается за нижнюю/верхнюю границу шкалы.
-Доступны цвета, прозрачность, подписи, ширина,
-границы ячеек, высота графика, зум/сдвиг и полный экран.
+Smooth and solid modes are mutually exclusive. In smooth mode, choose 1–100 cells
+per interval (default 20). More cells refine the drawing without changing the
+measured values. Isolated measurements remain visible. Tooltips distinguish
+interpolated cells. Older `render-mode=linear` projects reopen in smooth mode.
 
-## Импорт DOCX и смешанных пачек
+## Choose a colour scale
 
-Кнопка «Добавить Excel / DOCX» поддерживает выбор нескольких файлов, до 100 за
-раз. Можно смешивать XLS, XLSX и DOCX в одной пачке. Для каждого файла остаются
-свои исходные байты, SHA-256, имя, таблица и номер строки; импорт сохраняется
-в общей библиотеке исходных данных ГК.
+Automatic mode uses the observed range. Fixed steps include each threshold in
+the class that starts there. Gradients respect the distance between numerical
+levels. The end colours continue beyond the scale.
 
-В DOCX читаются обычные таблицы из двух столбцов: `объект_скважина_глубина`
-и числовое значение. Например, `101_3_10 | 2,94`. Заголовок необязателен;
-при явной глубине (`10` или `10 см`) объект и скважина берутся из имени файла
-без окончания показателя. Если идентификатор есть в строке, он имеет приоритет
-над именем документа. Имя `101_3_Cs.docx` задаёт показатель `CPS_Cs`,
-окончания Am/Eu/U — `CPS_Am`/`CPS_Eu`/`CPS_U`. Без известного окончания используется
-«Значение». Название показателя, объект и скважину можно поправить в карточке
-каждого DOCX перед сохранением. Это название показателя; пересчёт единиц не выполняется.
+Use a map preset as a starting point. Local edits stay in the project unless
+you save a named scale to the shared logging library. A saved view preserves
+its own snapshot even after the library changes.
 
-Если в одном документе разные скважины, поля «Из таблицы» сохраняют исходные
-названия строк; ввод оператором заменяет их для этого файла. Глубины не
-восстанавливаются по номеру строки. Пустое/битое значение при пригодном
-идентификаторе оставляет пропуск на своей глубине, а неверный идентификатор
-исключается с замечанием. Нули и отрицательные значения сохраняются.
+- **Clip to data maximum** uses the maximum original reading for the selected
+  metric and boreholes. A gradient stops at the next level (18.8 → 20).
+  Steps retain the entire class containing the maximum (37 → 20–50).
+  A maximum on a threshold retains its colour. All-zero data retain one interval.
+- **Start the first legend interval at zero** shows equal-height classes such
+  as `0 – < 5`. A negative first threshold keeps the open lower label.
+- **Discrete legend colours** gives a gradient plot solid legend blocks.
+  It retains the entire top class and leaves the plot interpolation intact.
 
-Для одной скважины можно добавить отдельные DOCX Am и Cs на одинаковых
-глубинах. График и CSV используют только строки выбранного показателя;
-исходники разных показателей не складываются и не заполняют пропуски друг друга.
-Повтор одной глубины одного показателя, как и прежде, требует уточнения или
-исключения файла. Для совпадения с именем показателя Excel его можно задать
-вручную, например `CPS_Am_60`.
+These options apply to preset levels and default to off in older projects.
+PNG and SVG include the selected legend. Zoom, pan, labels, height, widths,
+opacity, cell outlines and full screen affect presentation only.
 
-Читаются до 20 таблиц, до 10000 пригодных измерений в пачке, файл до 10 МиБ,
-распакованный документ до 40 МБ. Объединённые и вложенные таблицы не поддерживаются;
-такой документ сохраняется с причиной исключения и доступен для скачивания.
-Старый бинарный DOC не поддерживается. Word, макросы, внешние ссылки и DTD
-при разборе не запускаются. Дополнительных пакетов и миграций БД не требуется.
+## Save or export
 
-## Проекты и экспорт
+PNG renders at triple scale. SVG preserves vectors. CSV includes the selected
+original readings without interpolated cells and escapes formula-like text.
+JSON preserves all source rows and settings for another workstation.
 
-PNG скачивается с тройным масштабом, SVG сохраняет векторную графику. CSV содержит
-исходные значения выбранного показателя выбранных скважин, без интерполяции.
-CSV экранирует формульные префиксы в текстовых полях. JSON-проект содержит все
-исходные строки и настройки и открывается на другом рабочем месте.
+`chartmap_project` stores a shared view, name, revision, authors and timestamps.
+The list contains 20 entries per page. Writes require management permission.
+On HTTP 409, reload the latest revision before reconciling changes.
+[Source imports](access-and-gk-data.md) store the original files separately.
 
-`chartmap_project` хранит название, JSON-документ с исходными значениями и
-источниками, номер ревизии, авторов и даты создания/обновления. Это сохранение
-проекта визуализации; исходные Excel-байты в эту таблицу не записываются.
-Проекты общие для пользователей с доступом к разделу. Сохранять и изменять их
-можно с правом «Управление». Конфликт ревизий возвращает 409 вместо перезаписи
-чужих изменений. Таблица создаётся при запуске существующего стенда и входит
-в стартовую SQL-схему. Список проектов разбит на страницы по 20 записей.
-
-Оригиналы файлов теперь сохраняются отдельно в неизменяемых импортах ГК:
-паспорт, SHA-256, распознанные строки и замечания. Проекты ссылаются на импорт.
-Порядок работы и совместимость прежних ролей описаны в
-[доступе и хранении данных ГК](access-and-gk-data.md).
-
-API: POST `/api/chartmap/parse`, POST `/api/chartmap/files`, GET/POST
-`/api/chartmap/projects`, GET/PUT `/api/chartmap/projects/{uuid}`.
-Библиотека: GET/POST `/api/chartmap/scales`, до 100 собственных шкал, права записи
-те же, что у проектов. Используется отдельный ключ `chartmap_presets` в
-`map_legend_settings.configuration`, со взаимной блокировкой и общей проверкой
-ревизий; чужое одновременное изменение возвращает 409. Кнопка обновления библиотеки
-сохраняет текущие правки редактора. Дополнительная миграция БД не нужна.
-
-Проверены реальный XLS (141 глубина 0–700 см, четыре CPS-столбца), XLSX с пропуском,
-нулевые/отрицательные значения, авторизация/CSRF, конфликт сохранения, геометрия
-ячеек, пропуски, интерполяция без экстраполяции и цвета. Через браузер проверены
-мультизагрузка, восстановление проекта из PostgreSQL после перезагрузки,
-полный экран и скачивание PNG/SVG. Тестовые копии скважин в БД не сохранялись;
-сохранён проект только с реальным примером `1267_1B`.
-
-Дополнительно через браузер проверены создание и обновление своей шкалы,
-восстановление библиотеки и настроек плавности после перезагрузки, переключение
-141 исходной ячейки в 4200 промежуточных при детализации 30. При максимальном
-разрыве 2 см (меньше шага измерений 5 см) цветных соединений нет, а все 141
-измерение остаются видимыми точками. В библиотеке стенда сохранён пример
-«Am · 0–300 · градиент» на основе прежних цветов Surfer.
+Under `/api/chartmap` use `POST /parse`, `POST /files`, `GET/POST /projects`,
+`GET/PUT /projects/{project_id}` and `GET/POST /scales`.
+Up to 100 custom scales share the `chartmap_presets` key in
+`map_legend_settings.configuration`. Concurrent changes use revision checks.

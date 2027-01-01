@@ -1,27 +1,30 @@
-# Шкалы карты
+# Map legends
 
-Диагностика энергетической калибровки расположена перед картой выбранного запуска.
-В списке шкал доступны исходные CPS, Cs, Eu, U и три диапазона Am из предоставленных
-файлов LVL3. Файлы хранятся в `src/pgss/web/legend_defaults`; имена цветов
-сопоставлены с официальной палитрой Golden Software, а RGBA сохраняет прозрачность.
-Название файла `Am0-3ккк.lvl` сохранено, но последняя граница внутри файла — 300000.
+[Overview](../README.md) · [Русский](ru/map-legends.md) · [Map construction](architecture.md#maps)
 
-Шкала содержит возрастающие нижние границы цветовых интервалов. Значение на границе
-попадает в начинающийся на ней интервал. Значения ниже первой границы окрашиваются
-первым цветом, а выше последней — последним. Цветовая легенда показывает интервалы
-одинаковой высоты, в том числе при неравномерных числовых границах. Пропуски
-поверхности остаются пустыми. Цвета точек и поверхности согласованы; подсказки
-сохраняют исходный CPS, а изолинии строятся по числовым границам шкалы.
+Open a saved analysis run. The map follows the calibration diagnostics.
+The [bundled LVL3 files](../src/pgss/web/legend_defaults) provide total CPS,
+Cs, Eu, U and three Am scales. The top threshold in `Am0-3ккк.lvl` is 300,000.
+The presence of a scale says nothing about which nuclides the run estimated.
 
-Редактор позволяет менять название, показатель, границы, цвета и непрозрачность,
-добавлять и удалять уровни. «Применить к карте» меняет только текущее отображение.
-«Сохранить» обновляет выбранную шкалу, «Сохранить как новую» создаёт отдельную.
-Чтобы перенести встроенную шкалу на другой показатель, нужно сохранить её как новую.
-Можно назначить шкалу по умолчанию для показателя; переключатель «Авто» возвращает
-ранее доступную палитру по диапазону данных. Настройки не меняют результаты анализа.
+## Read a scale
 
-Сохранение доступно ролям с правом экспорта и защищено CSRF. Общие настройки
-хранятся в `map_legend_settings`: конфигурация, номер версии, автор и время последнего
-изменения. При одновременном редактировании устаревшая версия отклоняется с HTTP 409.
-Новые установки получают таблицу из `db/schema.sql`, существующие — при запуске API.
-Загрузка и сохранение: GET/POST `/api/settings/map-legends`.
+Each threshold starts an interval. A value exactly on the threshold takes the
+new colour. Values outside the scale use the nearest end colour. Missing surface
+cells stay empty. Equal-height legend blocks can represent unequal numeric ranges.
+The point and surface layers share colours and opacity. Tooltips retain source CPS.
+Contours follow numeric thresholds.
+
+## Change a scale
+
+Edit its name, metric, levels, colours and opacity. Add or remove levels as needed.
+
+- **Применить к карте** updates the current view.
+- **Сохранить** updates a shared scale.
+- **Сохранить как новую** creates a copy. Use this to adapt a built-in scale to a different metric.
+- Choose a default per metric or use **Авто** for a data-dependent palette.
+
+Saving requires export permission and CSRF validation. `GET` and `POST` on
+`/api/settings/map-legends` read and write `map_legend_settings`. The record
+includes configuration, revision, editor and time. On HTTP 409, reload the shared
+settings and reconcile the edits. Colour settings leave the numerical results intact.

@@ -1,109 +1,86 @@
-# Метод обработки спектров
+# Estimating the Cs-137 net count rate
 
-## Исходная величина
+[Overview](../README.md) · [Русский](ru/analysis-method.md) · [Processor](../src/pgss/web/processor.py)
 
-Первая версия выдаёт net count rate в CPS. Это не активность и не концентрация.
-Параметры `Effect`, `Exit` и `Wt` из старого ПО не применяются к честному net CPS.
+The web profile `pgss-cps-poisson-0.5.0` produces one estimate per survey point,
+in counts per second (CPS). It fits Cs-137 only. Labels for other nuclides in
+imported logs or colour palettes describe those inputs. They do not extend this profile.
 
-## Калибровка
+## From calibration to energy
 
-Каждый `Cal` всегда снимается с Cs-137. Опорная энергия — 661.657 кэВ. Центроид
-оценивается фитом `Gaussian response + local continuum` с пуассоновской функцией
-правдоподобия. Записанный в файле коэффициент хранится, но не считается истиной.
+1. The processor selects calibration files from the current import batch, skips duplicate
+   file digests and fits the Cs-137 line at **661.657 keV**. The fit uses a Gaussian
+   peak, a local linear continuum and Poisson deviance. The coefficient in the file
+   remains available for comparison. With a single reference peak the fit fixes the
+   offset at zero and estimates gain in keV per channel.
+2. The processor interpolates offset and gain between timed calibration points.
+   Outside their time span it uses the nearest endpoint. Missing measurement time or
+   a lack of timed references triggers the median of the usable coefficients.
+3. The full width at half maximum (FWHM) comes from usable calibration widths.
+   The processor rejects outliers before taking the median. If no widths qualify,
+   it uses the detector resolution at 662 keV. Inspect the stored resolution source.
+4. If the batch lacks usable calibration files, the processor attempts the internal
+   reference method below. If that fails too, the run stops with HTTP 422.
 
-Одна линия обновляет gain при фиксированных detector-specific offset и
-нелинейности. Позже модель может использовать собственные особенности LaBr3 для
-второй опоры. Между `Cal` коэффициенты интерполируются плавно; рабочие спектры могут
-уточнять дрейф на объединённых временных блоках.
+The [calibration fitter](../src/pgss/analysis/calibration.py) reports the centroid,
+its uncertainty when available, peak width, reduced deviance and fit interval.
+Inspect the time series and quality flags before comparing runs.
 
-Заводское разрешение при 662 кэВ используется как prior, не как фиксированный HWHM:
+### Internal reference method
 
-- ORTEC-10: 2.06%, FWHM ≈ 13.63 кэВ;
-- ORTEC-12: 2.13%, FWHM ≈ 14.09 кэВ.
+For the supported LaBr₃ configuration, the [fallback model](../src/pgss/analysis/self_calibration.py)
+combines spectra in temporal blocks of approximately 30 measurements per run.
+It estimates an affine scale `E = offset + gain × channel` from features at
+36.4 and 1465 keV. The upper feature represents an effective instrument response.
+Treat both anchors as instrument-specific assumptions requiring validation.
 
-## Пики и примеси
+The run records `INTERNAL_LANTHANUM_SELF_CALIBRATION`, fitted centroids, quality,
+offset and gain. Temporal pooling here estimates the energy scale. Each measurement
+still has its own net count-rate estimate. The processor never borrows another sector's
+calibration automatically.
 
-Примеси не изменяют физическую форму отдельного пика, а накладывают линии и
-континуум. Анализ должен одновременно фитировать выбранные компоненты. Для U-235 и
-Ra-226 около 186 кэВ результат обозначается как `ROI_186`/`U-Ra proxy`, пока модель
-не использует дополнительные линии и явно заданные предположения.
+For background on intrinsic LaBr₃ calibration see [Negm et al. (2013)](https://doi.org/10.1109/NSSMIC.2013.6829675)
+and [Zeng et al. (2017)](https://doi.org/10.1016/j.apradiso.2016.12.016).
+The references describe related approaches. Validate the exact PGSS anchors separately.
 
-Библиотека линий версионируется в БД. Начальные энергии и интенсивности берутся из
-DDEP/LNHB; `radioactivedecay` не используется как библиотека гамма-линий.
+## Estimation and cross-checks
 
-## Независимость пространственных точек
+The [primary fit](../src/pgss/analysis/poisson_fit.py) uses native channels within
+five FWHM of the nominal energy. It fits a non-negative peak rate, a small centroid
+shift and a positive log-linear continuum. The current web processor enforces
+`window_size = 1`. Combining neighbouring survey points can mask local maxima and
+understate spatial variability.
 
-Каждый рабочий спектр анализируется независимо. Суммирование соседних спектров
-отключено: оно допустимо только при предположении постоянного сигнала внутри окна,
-которое не выполняется на неоднородных картах загрязнения. Такое сглаживание занижает
-локальные максимумы, завышает соседние минимумы и создаёт ложное уменьшение
-неопределённости. Пространственная интерполяция относится к ГИС и использует реальные
-координаты, а не порядковый номер спектра.
+The [reference calculation](../src/pgss/analysis/detection.py) uses an energy grid
+with 1 keV bins. A region of interest (ROI) extends 1.5 FWHM to each side of the line.
+Two sidebands spanning 2.0 to 3.5 FWHM on each side estimate the local continuum.
+The reference and primary fit use the same observations.
 
-## Обнаружение и карта
+| Signal in the run | What to check |
+| --- | --- |
+| `POISSON_REDUCED_DEVIANCE_HIGH` | Reduced deviance exceeds 2.5. Inspect the spectrum and continuum. |
+| `CS137_CENTROID_SHIFT_LARGE` | The fitted shift exceeds half an FWHM. Check calibration and drift. |
+| `POISSON_ROI_DISAGREEMENT` | The absolute difference exceeds both 1 CPS and three times the quadrature sum of the reported uncertainties. |
+| `POISSON_FIT_FAILED` | The run used `energy_grid_local_roi_fallback`. Inspect the stored error and the ROI result. |
 
-Без отдельного фонового измерения локальный континуум оценивается внутри фита.
-Результат содержит:
+## Interpreting the result
 
-- `estimated_cps`;
-- стандартную неопределённость;
-- decision threshold в CPS;
-- detection limit в CPS;
-- `detected`;
-- качество фита и QC.
+The primary fit estimates standard uncertainty from local curvature, with a count-based
+fallback when the curvature estimate is unusable. The profile sets the nominal false-positive
+and false-negative probabilities to 5% each. The primary detection flag uses a one-sided
+likelihood-ratio test with positive fitted signal. The reported decision threshold and
+detection limit use a local Gaussian approximation. The ROI fallback has its own counting
+uncertainty and decision rule.
 
-Оценка не приравнивается к detection limit. Если старому GIS нужен заполненный слой,
-подстановка выполняется только в `export_run`, сохраняется как отдельное
-`mapping_value_cps` и сопровождается методом подстановки.
+A boundary estimate of 0 CPS remains a valid fit output. A negative net ROI estimate
+can occur after background subtraction. Review `estimated_cps`, `standard_uncertainty_cps`,
+`decision_threshold_cps`, `detection_limit_cps`, `detected` and quality flags together.
+Any map-specific substitution belongs in `mapping_value_cps` with its method recorded.
 
-## Реализованный профиль `pgss-cps-poisson-0.5.0`
+## Limits
 
-Первый исполняемый профиль намеренно анализирует только Cs-137. Для каждого `Cal`
-выполняется пуассоновский фит линии 661.657 кэВ. Между калибровками gain линейно
-интерполируется по времени, а до первой и после последней калибровки применяется
-ближайшее значение. Если время отсутствует, используется медиана пригодных `Cal`.
-
-Основная оценка Cs-137 получается пуассоновским фитом в исходных каналах спектра:
-неотрицательная интенсивность линии, небольшой сдвиг центроида и положительный
-лог-линейный континуум. Интерполяция каналов для основного фита не выполняется.
-Энергетическая сетка с шагом 1 кэВ и ROI `±1.5 FWHM` используются как независимый
-контроль результата; континуум ROI оценивается по двум боковым полосам
-`2.0–3.5 FWHM`. FWHM определяется по пригодным `Cal`, а заводское разрешение служит
-fallback prior.
-
-Стандартная неопределённость основного результата берётся из локальной кривизны
-пуассоновского фита. Decision threshold и detection limit рассчитываются при
-вероятностях ложноположительного и ложноотрицательного решения 5%. Это операционные
-пороги в CPS, а не MDA активности.
-
-Каждый запуск сохраняет отдельные `calibration_model`, `analysis_run`,
-`analysis_spectrum` и `nuclide_result`. Текущий неотрицательный Poisson-фит может
-дать граничное значение `0 CPS`; оно сохраняется как измеренный результат и не
-заменяется detection limit. Любая legacy-подстановка возможна только при экспорте
-и хранится отдельно как `mapping_value_cps` с указанием метода.
-
-Отсутствие `Cal` в секторе не останавливает анализ автоматически. В этом случае
-рабочие спектры одного `measurement_run` суммируются временными блоками примерно по
-30 измерений, после чего фитируются две внутренние особенности LaBr3: нижняя опора
-36.4 кэВ и верхняя эффективная область 1465 кэВ, исторически применявшиеся именно
-для этих приборов. По ним строится affine-шкала `E = offset + gain × channel`, а
-между блоками коэффициенты интерполируются. Верхняя опора называется эффективной,
-поскольку содержит собственную активность La-138 и вклад совпадающих рентгеновских
-квантов; это приборная опора, а не идентификация одной чистой гамма-линии.
-
-`Cal` из другого сектора автоматически не подставляется: неизвестная температурная
-пауза способна сделать его хуже внутренней опоры текущих спектров. Самокалибровка
-помечается `INTERNAL_LANTHANUM_SELF_CALIBRATION`, а её центроиды, offset, gain,
-качество фитов и временной график сохраняются в диагностике запуска.
-
-Am-241, Eu-152 и U/Ra в этот профиль не включены: одноточечной калибровки Cs-137
-недостаточно, чтобы без дополнительной валидации честно заявить точность, особенно
-для низкоэнергетической линии Am-241.
-
-Самокалибровка по собственной активности LaBr3 описана, например, в работе
-[Negm et al., IEEE NSS/MIC 2013](https://doi.org/10.1109/NSSMIC.2013.6829675), где
-использованы внутренние особенности La-138 около 789 и 1436 кэВ, и в
-[Zeng et al., 2017](https://doi.org/10.1016/j.apradiso.2016.12.016), где метод
-проверялся при температурных изменениях. Конкретные опоры 36.4/1465 кэВ в PGSS
-зафиксированы как модель данных этих приборов и должны быть отдельно валидированы
-на контрольных наборах.
+The profile does not determine activity, activity concentration, dose or an activity-based
+minimum detectable activity. It omits legacy efficiency and weighting factors.
+Extending it to Am-241, Eu-152 or overlapping U/Ra lines requires separate calibration,
+interference modelling and validation. See the [synthetic example](../examples/synthetic_survey.py)
+for a reproducible software check and the [run checklist](../CITATION.md) for reporting.

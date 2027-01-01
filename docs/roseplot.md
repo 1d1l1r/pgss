@@ -1,128 +1,77 @@
-# ГК (По углам)
+# Gamma-ray logs by angle
 
-Перенос `SAMPLE/Source/RosePlot/rose_plots_gui.py` в третью вкладку PGSS.
-Первая вкладка называется «ПГСС (Спектры)», вторая — «ГК (Скважины)».
-ГК означает гамма-каротаж. Эта утилита визуализирует уже записанные CPS;
-активность в Бк по ним не вычисляет.
+[Overview](../README.md) · [Русский](ru/roseplot.md) · [Depth profiles](chartmap.md)
 
-## Импорт
+Open **ГК (По углам)** to compare readings by direction. PGSS implements this
+workflow independently using RosePlot as a functional reference. Each polar chart
+represents one group, typically a borehole at a particular depth. The source report
+supplies the count rates.
 
-Можно добавлять пачки XLS/XLSX: до 100 файлов за выбор, до 10 МиБ на файл,
-до 10000 исходных строк в проекте. Используется тот же ограниченный reader,
-что у профилей по глубине: xlrd / openpyxl, сохранённые значения формул,
-без выполнения макросов и переходов по внешним ссылкам.
+## Prepare a batch
 
-Ищутся столбцы CPS (включая «Общий CPS»), MDA в показатели не входит.
-Имя вида `1267_2_10 см_45 гр` даёт группу `1267_2_10 см` и угол 45°.
-Поддерживаются десятичная запятая, `град`, `гр`, `г`, `deg`, `°`, а также
-расширение `.csv`/`.chn` у имени. Текстовый столбец выбирается по количеству
-имён с углом. Допустимы также отдельные колонки «Группа», «Угол», «CPS».
-Если группы нет, используется имя Excel-файла. Формат угла: от 0 до 360°.
+Select up to 100 XLS or XLSX files, at most 10 MiB each and 10,000 source rows
+per project. The [spreadsheet reader](chartmap.md#import-measurements) uses cached
+formula values. It recognizes CPS columns including `Общий CPS` and excludes MDA.
 
-Поддерживаются также отчёты SAnalyzer с числовыми именами измерений (`0`,
-`135`, `45` и т. п.). Угол читается из столбца «Имя_файла» / «Имя» или
-из колонки `_` сразу после номера `N` / `№`. Для такого варианта ожидаются
-целые градусы от 0 до 360; дробные и выходящие за диапазон значения
-отмечаются ошибками строк. Название группы берётся из имени Excel-файла,
-а выбранная колонка и это правило указываются в примечаниях импорта.
-Порядок строк, исходные имена и значения CPS сохраняются.
+- A name like `1267_2_10 см_45 гр` gives group `1267_2_10 см` and angle 45°.
+  The reader accepts decimal commas, `град`, `гр`, `г`, `deg`, `°` and names
+  ending in `.csv` or `.chn`. It favours the column with the most angular names.
+- Separate `Группа`, `Угол` and `CPS` columns are supported. The workbook name
+  supplies a missing group. Valid angles range from 0° through 360°.
+- For SAnalyzer reports with numerical names, use integer degrees in `Имя_файла`,
+  `Имя` or the `_` column immediately after `N` or `№`. The workbook name becomes
+  the group. Fractional or out-of-range entries in this format are flagged.
+- To replace the current data, paste three semicolon-separated or tab-separated
+  columns for group, angle and CPS, or use `Группа_45 гр` followed by the value.
 
-Каждая исходная строка хранит группу, исходный угол, имя измерения,
-словарь всех CPS и файл/лист/номер строки. Пустые значения остаются `null`,
-нули и отрицательные оценки сохраняются. Повреждённые строки отмечаются
-и исключаются; остальные файлы продолжают читаться. Префикс групп у каждого
-файла позволяет разделить одинаковые идентификаторы из разных источников.
+Each row keeps its original angle, measurement name, group, CPS fields and file,
+sheet and row number. Missing values remain empty. Apply file-specific prefixes
+to distinguish duplicate group names. Invalid rows carry diagnostics.
 
-Ручная вставка принимает `Группа;Угол;CPS` или такие же три столбца через
-табуляцию, либо `Группа_45 гр Значение`. Она заменяет данные текущего проекта.
+## Interpret the plot
 
-## Диаграммы
+| Situation | Display and export |
+| --- | --- |
+| A missing direction | No interpolation between directions. Missing values remain missing. |
+| 0° and 360° | Both refer to one direction. The exported source rows retain their original angles. |
+| Repeated directions | Resolve group names or explicitly select an arithmetic mean. Live times may be absent, so the mean is unweighted. |
+| Negative CPS | A marker stays at the centre with zero radius. The tooltip, table, CSV and database retain the signed reading. |
 
-Угол показывает направление измерения; радиус показывает выбранный CPS.
-Одна диаграмма соответствует одной группе (обычно скважина и глубина).
-Пропуски не превращаются в нули. Между направлениями интерполяции нет.
-Автоматическая ширина лепестка ограничена расстоянием до соседних углов
-с учётом перехода 360°→0°; для единственного направления — 10°.
-Ширину можно задать вручную. Это графическая ширина, не угловое разрешение.
+Automatic petal width accounts for neighbours across the 360° boundary.
+A single direction uses 10°. Manual width changes the drawing only.
+Repeat tooltips show the count and up to eight sources. The table and CSV keep all rows.
 
-360° и 0° относятся к одному направлению, но в исходных данных сохраняются
-как записаны. Повторы по умолчанию требуют уточнения групп; пользователь
-может явно выбрать арифметическое среднее CPS. Усреднение не взвешено
-по времени: исходные отчёты не гарантируют наличие live time. Подсказки
-показывают число повторов и до восьми источников, все исходники — в таблице
-и CSV. Сумма CPS не используется вместо среднего.
+Zero points up and angles increase clockwise by default. Compass labels start off.
+If the instrument orientation is known, set the zero azimuth and rotation direction
+before enabling compass labels.
 
-Отрицательная оценка не может стать отрицательным радиусом: для графики
-радиус равен нулю, в центре остаётся маркер. В подсказке, таблице, CSV и БД
-сохраняется отрицательный CPS. Количество таких оценок указано под графиком.
+## Compare groups
 
-По умолчанию ноль расположен сверху, углы идут по часовой стрелке.
-Географическая привязка не предполагается: румбы выключены. При известной
-ориентации можно задать азимут нуля и направление отсчёта, затем включить
-стороны света. Подписи учитывают поворот и направление отсчёта.
+Choose a common radial scale for direct comparisons or individual scales to
+examine shape. Colours share a range across all selected groups, including those
+on other pages. Choose automatic colours, fixed steps or a gradient. Map presets
+and the [shared logging library](chartmap.md#choose-a-colour-scale) are available.
 
-Радиальный масштаб можно делать общим для всех выбранных групп или отдельным.
-Цветовая шкала всегда общая для выбранных групп, включая другие страницы:
-авто, ступени или градиент по уровням. Используются готовые шкалы карт и
-общая библиотека ГК; новую собственную шкалу можно сохранить из этой вкладки.
-Цвета, прозрачность и границы также редактируются локально в проекте.
+Clipping retains the full class containing the maximum for steps and the next
+upper boundary for gradients. The boundary-label option places values at the
+edges of equal-height blocks. A non-negative scale begins at zero and an open
+upper class ends at infinity. These options persist in JSON and database
+projects and appear in exported images.
 
-В фиксированных интервалах и градиенте доступен чекбокс «Обрезать шкалу по
-максимуму данных». Используется та же логика, что для скважин: градиент заканчивается
-на ближайшей заданной границе не ниже максимума (18,8 → 20), а в ступенчатой шкале
-целиком сохраняется интервал с максимумом (37 → интервал 20–50). Цвета измерений
-не растягиваются на оставшийся диапазон. Максимум общий для всех выбранных групп,
-включая другие страницы диаграмм. Настройка сохраняется в проекте БД и JSON,
-попадает в PNG/SVG; у старых проектов без неё отсечка выключена.
+Choose 1–100 charts per page (default one), 1–3 columns and a chart height.
+Long headings wrap, narrow screens scroll and saved projects restore their layout.
+Use full screen or enable individual CPS labels as needed.
 
-Чекбокс «Значения на границах цветовых блоков легенды» размещает числа
-на краях цветных блоков: 0 внизу, 5 на стыке первого и второго цвета,
-10 на следующем стыке. Для одного интервала 0–5 легенда содержит одну
-полосу с числами 0 и 5 на концах. Первый край неотрицательной шкалы
-подписан от 0; верх открытого последнего класса обозначен ∞.
-При градиенте интервалы легенды имеют одинаковую высоту,
-а цвета диаграммы сохраняются. Опция работает вместе с отсечкой максимума,
-сохраняется в проекте и JSON и учитывается при экспорте PNG/SVG.
+## Save or export
 
-Число диаграмм на странице задаётся числовым полем от 1 до 100, по умолчанию 1.
-В сохранённых проектах восстанавливается их прежнее значение.
-Можно выбрать 1–3 колонки и высоту одной диаграммы. Длинные названия
-переносятся внутри своей колонки; над каждым рядом выделяется место под
-самый высокий заголовок, а между рядами — под подписи углов. На узком
-экране появляется горизонтальная прокрутка вместо сжатия соседних диаграмм.
-Полное название остаётся в подсказках; переносы также входят в PNG/SVG.
-Доступны полный экран и подписи CPS. При ошибке график очищается;
-после исправления снимается сообщение об ошибке построения.
+PNG and SVG capture the current page. CSV exports all selected source rows
+without averaging and escapes formula-like text. `PGSS-GK-Angles-1` JSON preserves
+the rows, selected groups and scale snapshot.
 
-## Проекты и экспорт
+`roseplot_project` stores angular views separately from depth profiles. Project
+lists show 20 entries per page. Saving requires management access and a CSRF
+token. A stale revision returns HTTP 409. See [original files and access](access-and-gk-data.md).
 
-PNG/SVG сохраняют текущую страницу диаграмм, CSV — все выбранные исходные
-строки без усреднения и без подстановок. Текстовые формульные префиксы
-экранируются. Переносимый JSON (`PGSS-GK-Angles-1`) хранит исходные строки
-и настройки, включая выбранные группы и снимок цветовой шкалы.
-
-В БД используется отдельная таблица `roseplot_project`: её проекты не
-смешиваются с профилями по глубине. Структура хранения и конфликт ревизий
-совпадают с проектами скважин. Читать могут пользователи с доступом к разделу,
-сохранять — с правом «Управление»; требуется CSRF. Проекты общие,
-список разбит на страницы по 20. Таблица создаётся при старте сервера
-и включена в стартовую SQL-схему. Исходные Excel-байты сохраняются отдельно
-в неизменяемых импортах ГК вместе с паспортом, SHA-256 и строками. Порядок работы
-и совместимость прежних ролей описаны в [доступе и хранении данных ГК](access-and-gk-data.md).
-
-API: POST `/api/roseplot/parse`, POST `/api/roseplot/files`, GET/POST
-`/api/roseplot/projects`, GET/PUT `/api/roseplot/projects/{uuid}`.
-Шкалы используют существующий `/api/chartmap/scales`, без отдельной копии
-библиотеки. Для полярных traces локально размещён полный официальный Plotly
-3.3.0, лицензия MIT; браузеру не нужен доступ к CDN.
-
-Проверки покрывают импорт XLSX, разбор имён, явные углы, пропуски, 0/360°,
-повторы, отрицательные/малые CPS, единый масштаб, ориентацию, пагинацию,
-разделение таблиц проектов, авторизацию/CSRF и конфликт ревизий. Реального
-углового Excel-примера в исходной папке пока нет: браузерная проверка
-выполняется на файлах `GK_DEMO_*.xlsx`, созданных специально для тестирования.
-В браузере проверены мультизагрузка двух файлов (57 строк, 7 групп), отметка
-битого имени, выбор обработки повторов, вторая страница диаграмм и открытие
-сохранённого проекта из PostgreSQL после перезагрузки. В стенде оставлен явно
-помеченный проект «ДЕМО — ГК по углам (тестовые данные)». Также проверено, что
-сохранённый профиль глубины открывается и рисуется с полным Plotly.
+Under `/api/roseplot` use `POST /parse`, `POST /files`, `GET/POST /projects`
+and `GET/PUT /projects/{project_id}`. The scale library uses `/api/chartmap/scales`.
+The browser loads the full Plotly.js bundle locally for polar charts.
